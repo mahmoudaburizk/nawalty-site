@@ -3233,6 +3233,161 @@ function computeOverview(data, db, user, ws){
     seasonProfit, weekProfit, laborWeek: labor('earnedWeek'), missing };
 }
 
+/* ---------- تحليلات الموسم ---------- */
+function computeAnalytics(data, db){
+  const weeks = {};
+  const W = ws => (weeks[ws] = weeks[ws] || { weekStart: ws, sales:0, jalaba:0, raseef:0, labor:0, transport:0, expenses:0 });
+  const people = { factories:[], suppliers:[] };
+  let kiloSold = 0, kiloSales = 0;
+  OVERVIEW_GROUPS.forEach(g=>{
+    (data[g.key]||[]).forEach(p=>{
+      let total = 0;
+      (p.entries||[]).forEach(e=>{
+        if(!e.date) return;
+        const t = g.calc(e, getPriceSetForDate(db, e.date), p) || 0;
+        total += t;
+        const w = W(getWeekStart(e.date));
+        if(g.key==='factories'){
+          w.sales += t;
+          if(!isGreenKind(e.kind)){ kiloSold += parseFloat(e.quantity)||0; kiloSales += t; }
+        }
+        else if(g.labor) w.labor += t;
+        else w[g.key] += t;
+      });
+      if(!total) return;
+      const name = p.name || p.type || '—';
+      if(g.key==='factories') people.factories.push({ name, total });
+      else if(g.key==='jalaba' || g.key==='raseef') people.suppliers.push({ name, total });
+    });
+  });
+  (data.expenses||[]).forEach(x=>{ if(x.date) W(getWeekStart(x.date)).expenses += x.amount||0; });
+  const series = Object.values(weeks).sort((a,b)=>a.weekStart.localeCompare(b.weekStart)).map(w=>{
+    const costs = w.jalaba + w.raseef + w.labor + w.transport + w.expenses;
+    return { ...w, costs, profit: w.sales - costs };
+  });
+  const sum = k => series.reduce((s,w)=>s+w[k],0);
+  const equipment = (data.equipment||[]).reduce((s,x)=>s+(x.purchaseCost||0),0);
+  const costParts = [
+    { key:'jalaba', label:'الجلابة', value: sum('jalaba') },
+    { key:'raseef', label:'المشتريات (الرصيف)', value: sum('raseef') },
+    { key:'labor', label:'العمال', value: sum('labor') },
+    { key:'transport', label:'العربيات', value: sum('transport') },
+    { key:'expenses', label:'مصاريف النوالة', value: sum('expenses') },
+    { key:'equipment', label:'العدة', value: equipment },
+  ].filter(x=>x.value>0).sort((a,b)=>b.value-a.value);
+  const sales = sum('sales');
+  const totalCosts = costParts.reduce((s,x)=>s+x.value,0);
+  const profit = sales - totalCosts;
+  const active = series.filter(w=>w.sales || w.costs);
+  const byProfit = [...active].sort((a,b)=>b.profit-a.profit);
+  const top = (list) => { const t = list.reduce((s,x)=>s+x.total,0)||1; return list.sort((a,b)=>b.total-a.total).slice(0,5).map(x=>({...x, share:x.total/t})); };
+  return {
+    series, costParts, sales, totalCosts, profit,
+    margin: sales ? profit/sales : null,
+    avgWeekProfit: active.length ? active.reduce((s,w)=>s+w.profit,0)/active.length : null,
+    best: byProfit[0] || null, worst: byProfit.length>1 ? byProfit[byProfit.length-1] : null,
+    pricePerKilo: kiloSold ? kiloSales/kiloSold : null,
+    costPerKilo: kiloSold ? totalCosts/kiloSold : null,
+    topCustomers: top(people.factories), topSuppliers: top(people.suppliers),
+  };
+}
+const shortWeek = ws => { const [,m,d] = ws.split('-'); return (+d)+'/'+(+m); };
+
+function WeeklyProfitChart({ series, selected, onSelect }){
+  const list = series.slice(-12);
+  if(!list.length) return <p className="text-sm text-ink/60 py-6 text-center">لسه مفيش أسابيع فيها شغل.</p>;
+  const maxPos = Math.max(0, ...list.map(w=>w.profit)), maxNeg = Math.max(0, ...list.map(w=>-w.profit));
+  const H = 150, total = (maxPos+maxNeg) || 1, posH = H*maxPos/total, negH = H - posH;
+  return (
+    <div>
+      <div className="flex items-stretch gap-1 sm:gap-2" role="list">
+        {list.map(w=>{
+          const sel = w.weekStart===selected, pos = w.profit>0;
+          const h = pos ? (maxPos? posH*w.profit/maxPos : 0) : (maxNeg? negH*(-w.profit)/maxNeg : 0);
+          return (
+            <button key={w.weekStart} role="listitem" onClick={()=>onSelect(w.weekStart)} title={'أسبوع '+getWeekRangeLabel(w.weekStart)+': '+fmtNum(w.profit)}
+              aria-label={'أسبوع '+getWeekRangeLabel(w.weekStart)+' صافي '+fmtNum(w.profit)}
+              className={`flex-1 min-w-0 flex flex-col items-stretch rounded-lg px-0.5 pt-1 ${sel?'bg-cream':'hover:bg-cream/60'}`}>
+              <div style={{height:posH}} className="flex items-end">{pos && <div style={{height:Math.max(2,h)}} className={`w-full rounded-t-md ${sel?'bg-leaf-deep':'bg-leaf-bright/80'}`}/>}</div>
+              <div className="h-px bg-ink/25"/>
+              <div style={{height:negH}} className="flex items-start">{!pos && w.profit<0 && <div style={{height:Math.max(2,h)}} className={`w-full rounded-b-md ${sel?'bg-rust':'bg-rust/60'}`}/>}</div>
+              <div className={`text-[10px] sm:text-xs num mt-1 text-center truncate ${sel?'font-bold text-ink':'text-ink/55'}`}>{shortWeek(w.weekStart)}</div>
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-xs text-ink/55 mt-3">آخر {list.length} أسبوع — دوس على أي عمود عشان تشوف تفاصيل الأسبوع ده فوق.</p>
+    </div>
+  );
+}
+
+function SeasonAnalytics({ data, db, ws, setWs }){
+  const a = computeAnalytics(data, db);
+  const pct = r => r===null ? '—' : LRI + Math.round(r*100) + '٪' + PDI;
+  const kpis = [
+    { label:'هامش الربح', value: pct(a.margin), tone: a.margin===null ? '' : a.margin>=0 ? 'text-leaf-deep' : 'text-rust', sub:'من كل ١٠٠ جنيه مبيعات' },
+    { label:'متوسط ربح الأسبوع', value: a.avgWeekProfit===null ? '—' : num(a.avgWeekProfit), tone: (a.avgWeekProfit||0)>=0 ? 'text-leaf-deep' : 'text-rust', sub:'جنيه — من غير تمن العدة' },
+    { label:'متوسط سعر بيع الكيلو', value: a.pricePerKilo===null ? '—' : num(a.pricePerKilo), sub:'جنيه' },
+    { label:'تكلفة الكيلو المتباع', value: a.costPerKilo===null ? '—' : num(a.costPerKilo), tone: a.costPerKilo!==null && a.pricePerKilo!==null && a.costPerKilo>a.pricePerKilo ? 'text-rust' : '', sub:'كل المصاريف ÷ الكيلو' },
+  ];
+  const maxCost = a.costParts[0]?.value || 1;
+  const TopList = ({title, list, tone}) => (
+    <div>
+      <h4 className="text-sm font-bold text-ink mb-3">{title}</h4>
+      {!list.length ? <p className="text-sm text-ink/55">—</p> : (
+        <ol className="space-y-2">{list.map((x,i)=>(
+          <li key={i} className="text-sm">
+            <div className="flex justify-between gap-3"><span className="truncate">{x.name}</span><span className="num font-bold whitespace-nowrap">{num(x.total)} <span className="text-xs font-normal text-ink/55">{pct(x.share)}</span></span></div>
+            <div className="h-1.5 bg-cream rounded-full mt-1 overflow-hidden"><div className={`h-full rounded-full ${tone}`} style={{width:(x.share*100)+'%'}}/></div>
+          </li>
+        ))}</ol>
+      )}
+    </div>
+  );
+  return (
+    <section className="bg-white rounded-3xl p-6 md:p-8 space-y-8">
+      <div>
+        <h2 className="font-bold text-base md:text-lg text-ink">تحليلات الموسم</h2>
+        <p className="text-xs text-ink/60 mt-1">من أول الموسم لحد النهارده.</p>
+      </div>
+
+      <dl className="grid grid-cols-2 md:grid-cols-4 gap-5">
+        {kpis.map((k,i)=>(
+          <div key={i}><dt className="text-xs text-ink/60 mb-1">{k.label}</dt><dd className={`font-bold num text-xl ${k.tone||'text-ink'}`}>{k.value}</dd><dd className="text-xs text-ink/50">{k.sub}</dd></div>
+        ))}
+      </dl>
+
+      <div>
+        <h3 className="font-bold text-ink mb-4">صافي الربح أسبوع بأسبوع</h3>
+        <WeeklyProfitChart series={a.series} selected={ws} onSelect={setWs}/>
+        {(a.best || a.worst) && (
+          <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2 text-sm text-ink/75">
+            {a.best && <span>أحسن أسبوع: <button className="font-bold text-leaf-deep underline-offset-2 hover:underline" onClick={()=>setWs(a.best.weekStart)}>{getWeekRangeLabel(a.best.weekStart)}</button> <span className="num">({fmtNum(a.best.profit)})</span></span>}
+            {a.worst && <span>أضعف أسبوع: <button className="font-bold text-rust underline-offset-2 hover:underline" onClick={()=>setWs(a.worst.weekStart)}>{getWeekRangeLabel(a.worst.weekStart)}</button> <span className="num">({fmtNum(a.worst.profit)})</span></span>}
+          </div>
+        )}
+      </div>
+
+      <div>
+        <h3 className="font-bold text-ink mb-4">الفلوس بتروح فين؟</h3>
+        {!a.costParts.length ? <p className="text-sm text-ink/55">لسه مفيش مصاريف.</p> : (
+          <ul className="space-y-3">{a.costParts.map(c=>(
+            <li key={c.key} className="text-sm">
+              <div className="flex justify-between gap-3 mb-1"><span>{c.label}</span><span className="num font-bold">{num(c.value)} <span className="text-xs font-normal text-ink/55">{pct(c.value/(a.totalCosts||1))}</span></span></div>
+              <div className="h-2 bg-cream rounded-full overflow-hidden"><div className="h-full bg-gold rounded-full" style={{width:(c.value/maxCost*100)+'%'}}/></div>
+            </li>
+          ))}</ul>
+        )}
+      </div>
+
+      <div className="grid md:grid-cols-2 gap-8">
+        <TopList title="أكبر الزباين (مبيعات)" list={a.topCustomers} tone="bg-leaf-mid"/>
+        <TopList title="أكبر الموردين (جلابة ورصيف)" list={a.topSuppliers} tone="bg-rust/60"/>
+      </div>
+    </section>
+  );
+}
+
 /* ---------------------------------------------------------- DASHBOARD ---------------------------------------------------------- */
 function Dashboard({db, user, setUser, setPage}){
   const [data,setData] = useState(null);
@@ -3329,6 +3484,8 @@ function Dashboard({db, user, setUser, setPage}){
           ))}
         </dl>
       </section>
+
+      {!empty && <SeasonAnalytics data={data} db={db} ws={ws} setWs={setWs}/>}
 
       <section>
         <button onClick={()=>setShowDetails(v=>!v)} className="w-full flex items-center justify-center gap-2 text-sm font-bold text-leaf-mid py-2" aria-expanded={showDetails}>
