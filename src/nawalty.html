@@ -3294,29 +3294,35 @@ function computeAnalytics(data, db){
 const shortWeek = ws => { const [,m,d] = ws.split('-'); return (+d)+'/'+(+m); };
 
 function WeeklyProfitChart({ series, selected, onSelect }){
-  const list = series.slice(-12);
+  const list = series.slice(-12).reverse();
   if(!list.length) return <p className="text-sm text-ink/60 py-6 text-center">لسه مفيش أسابيع فيها شغل.</p>;
   const maxPos = Math.max(0, ...list.map(w=>w.profit)), maxNeg = Math.max(0, ...list.map(w=>-w.profit));
-  const H = 150, total = (maxPos+maxNeg) || 1, posH = H*maxPos/total, negH = H - posH;
+  const span = (maxPos + maxNeg) || 1;
+  // مكان الصفر: الخسارة ناحية الشمال والربح ناحية اليمين، والمساحة على قد أكبر قيمة في كل ناحية
+  const zero = maxNeg / span * 100;
   return (
     <div>
-      <div className="flex items-stretch gap-1 sm:gap-2" role="list">
+      <ul className="space-y-1">
         {list.map(w=>{
-          const sel = w.weekStart===selected, pos = w.profit>0;
-          const h = pos ? (maxPos? posH*w.profit/maxPos : 0) : (maxNeg? negH*(-w.profit)/maxNeg : 0);
+          const sel = w.weekStart===selected, pos = w.profit>=0;
+          const width = Math.abs(w.profit) / span * 100;
           return (
-            <button key={w.weekStart} role="listitem" onClick={()=>onSelect(w.weekStart)} title={'أسبوع '+getWeekRangeLabel(w.weekStart)+': '+fmtNum(w.profit)}
-              aria-label={'أسبوع '+getWeekRangeLabel(w.weekStart)+' صافي '+fmtNum(w.profit)}
-              className={`flex-1 min-w-0 flex flex-col items-stretch rounded-lg px-0.5 pt-1 ${sel?'bg-cream':'hover:bg-cream/60'}`}>
-              <div style={{height:posH}} className="flex items-end">{pos && <div style={{height:Math.max(2,h)}} className={`w-full rounded-t-md ${sel?'bg-leaf-deep':'bg-leaf-bright/80'}`}/>}</div>
-              <div className="h-px bg-ink/25"/>
-              <div style={{height:negH}} className="flex items-start">{!pos && w.profit<0 && <div style={{height:Math.max(2,h)}} className={`w-full rounded-b-md ${sel?'bg-rust':'bg-rust/60'}`}/>}</div>
-              <div className={`text-[10px] sm:text-xs num mt-1 text-center truncate ${sel?'font-bold text-ink':'text-ink/55'}`}>{shortWeek(w.weekStart)}</div>
-            </button>
+            <li key={w.weekStart}>
+              <button onClick={()=>onSelect(w.weekStart)} aria-label={'أسبوع '+getWeekRangeLabel(w.weekStart)+' صافي '+fmtNum(w.profit)}
+                className={`w-full grid grid-cols-[3.5rem_1fr_5.5rem] sm:grid-cols-[6.5rem_1fr_7rem] items-center gap-3 rounded-xl px-2 py-2 text-right ${sel?'bg-cream':'hover:bg-cream/60'}`}>
+                <span className={`text-xs num whitespace-nowrap ${sel?'font-bold text-ink':'text-ink/60'}`}><span className="hidden sm:inline">{getWeekRangeLabel(w.weekStart)}</span><span className="sm:hidden">{shortWeek(w.weekStart)}</span></span>
+                <span dir="ltr" className="relative h-2.5 bg-cream/70 rounded-full">
+                  {zero>0 && zero<100 && <span className="absolute inset-y-[-3px] w-px bg-ink/25" style={{left:zero+'%'}}/>}
+                  {w.profit!==0 && <span className={`absolute inset-y-0 ${pos?'rounded-r-full':'rounded-l-full'} ${pos?(sel?'bg-leaf-deep':'bg-leaf-bright'):(sel?'bg-rust':'bg-rust/70')}`}
+                    style={pos ? {left:zero+'%', width:Math.max(width,0.8)+'%'} : {right:(100-zero)+'%', width:Math.max(width,0.8)+'%'}}/>}
+                </span>
+                <span className={`text-sm font-bold num text-left whitespace-nowrap ${w.profit>0?'text-leaf-deep':w.profit<0?'text-rust':'text-ink/40'}`}>{w.profit ? num(w.profit) : '—'}</span>
+              </button>
+            </li>
           );
         })}
-      </div>
-      <p className="text-xs text-ink/55 mt-3">آخر {list.length} أسبوع — دوس على أي عمود عشان تشوف تفاصيل الأسبوع ده فوق.</p>
+      </ul>
+      <p className="text-xs text-ink/55 mt-3">آخر {list.length} أسبوع، الأحدث فوق — دوس على أي أسبوع عشان تشوف تفاصيله في الكارت اللي فوق.</p>
     </div>
   );
 }
@@ -3362,8 +3368,8 @@ function SeasonAnalytics({ data, db, ws, setWs }){
         <WeeklyProfitChart series={a.series} selected={ws} onSelect={setWs}/>
         {(a.best || a.worst) && (
           <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2 text-sm text-ink/75">
-            {a.best && <span>أحسن أسبوع: <button className="font-bold text-leaf-deep underline-offset-2 hover:underline" onClick={()=>setWs(a.best.weekStart)}>{getWeekRangeLabel(a.best.weekStart)}</button> <span className="num">({fmtNum(a.best.profit)})</span></span>}
-            {a.worst && <span>أضعف أسبوع: <button className="font-bold text-rust underline-offset-2 hover:underline" onClick={()=>setWs(a.worst.weekStart)}>{getWeekRangeLabel(a.worst.weekStart)}</button> <span className="num">({fmtNum(a.worst.profit)})</span></span>}
+            {a.best && <span>أحسن أسبوع: <button className="font-bold text-leaf-deep underline-offset-2 hover:underline" onClick={()=>setWs(a.best.weekStart)}>{getWeekRangeLabel(a.best.weekStart)}</button> <span className="num">({num(a.best.profit)})</span></span>}
+            {a.worst && <span>أضعف أسبوع: <button className="font-bold text-rust underline-offset-2 hover:underline" onClick={()=>setWs(a.worst.weekStart)}>{getWeekRangeLabel(a.worst.weekStart)}</button> <span className="num">({num(a.worst.profit)})</span></span>}
           </div>
         )}
       </div>
