@@ -3337,7 +3337,7 @@ function Dashboard({db, user, setUser, setPage}){
         {showDetails && (
           <div className="space-y-6 mt-4">
             <div className="bg-white rounded-3xl p-6 md:p-8">
-              <h3 className="font-bold text-ink mb-1">الوارد والمتشغّل والمتباع</h3>
+              <h3 className="font-bold text-ink mb-1">حركة الأسبوع</h3>
               <p className="text-xs text-ink/60 mb-5">أسبوع {getWeekRangeLabel(ws)} — قارن الكيلو المتباع بالكوازين الواردة عشان تلاحظ الهالك.</p>
               <dl className="grid grid-cols-2 md:grid-cols-4 gap-6">
                 <div><dt className="text-xs text-ink/60 mb-1">وارد</dt><dd className="font-bold num text-xl">{num(flow.inKuz)} <span className="text-sm font-normal text-ink/60">كوز</span></dd>{flow.jalabTon ? <dd className="text-xs text-ink/60 num">+ {fmtNum(flow.jalabTon)} طن</dd> : null}</div>
