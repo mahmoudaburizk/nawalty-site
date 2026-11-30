@@ -787,14 +787,15 @@ const DEFAULT_PRICES = {
   sales: { 'قطع (أولى)': 35, 'قطع (ثانية)': 25, 'كاسات (أولى)': 50, 'كاسات (ثانية)': 40, 'قرص (أولى)': 40, 'قرص (ثانية)': 30, 'حشو (أولى)': 40, 'حشو (ثانية)': 30, 'شرايح (أولى)': 35, 'شرايح (ثانية)': 25, 'حدوة (أولى)': 35, 'حدوة (ثانية)': 25, 'أخضر': 2 }
 };
 // لما مفيش أي تسعيرة متسجلة: كل الأسعار فاضية، والعمليات بتظهر «بدون سعر» بدل أرقام وهمية
-const EMPTY_PRICES = { jalabPerKuz:'', jalabPerTon:'', niswan:{}, takhrit:{}, workerDailyWage:'', sales:{} };
+const EMPTY_PRICES = { jalabPerKuz:'', jalabPerTon:'', niswan:{}, takhrit:{}, workerDailyWage:'', sales:{}, purchases:{} };
 
 function withPriceDefaults(p){
   p = p || {};
   return {...DEFAULT_PRICES, ...p,
     niswan: {...DEFAULT_PRICES.niswan, ...(p.niswan||{})},
     takhrit: {...DEFAULT_PRICES.takhrit, ...(p.takhrit||{})},
-    sales: {...DEFAULT_PRICES.sales, ...(p.sales||{})}};
+    sales: {...DEFAULT_PRICES.sales, ...(p.sales||{})},
+    purchases: {...(p.purchases||{})}};
 }
 // الأولوية: تسعير اليوم ← تسعير الأسبوع ← آخر أسبوع متسعّر قبله ← الموسمي ← مفيش سعر
 // الأسعار بتتحسب وقت العرض، فأي تعديل في تسعيرة بيعدّل الكشوف القديمة والربح وكل الأقسام
@@ -903,12 +904,15 @@ function getEntryPricingDetails(e, ps, person, mode='sales'){
   const manualRaw = (e.price !== undefined && e.price !== '' && e.price !== null) ? e.price : e.pricePerTon;
   const manualPrice = toNum(manualRaw);
   const hasManualPrice = manualPrice !== null;
-  // السعر العام من صفحة التسعير بيتطبق على المبيعات بس — المشتريات لازم سعر البائع أو سعر مكتوب
-  const salesTable = ps.sales || {};
+  // السعر العام من صفحة التسعير: جدول المبيعات للمصانع، وجدول المشتريات للرصيف
   let globalPrice = null;
   if(mode === 'sales'){
+    const salesTable = ps.sales || {};
     globalPrice = toNum(salesTable[effectiveItemType]);
     if(globalPrice === null && isGreen) globalPrice = toNum(salesTable['أخضر']);
+  } else {
+    const buyTable = ps.purchases || {};
+    globalPrice = toNum(buyTable[effectiveItemType]);
   }
   const price = hasManualPrice ? manualPrice : (personPrice !== null ? personPrice : (globalPrice || 0));
   const manualDisc = toNum(e.discount);
@@ -3095,7 +3099,7 @@ function flattenPrices(p, prefix=''){
 function priceChangeLines(before, after){
   const a = flattenPrices(before||{}), b = flattenPrices(after||{});
   const keys = Array.from(new Set([...Object.keys(a), ...Object.keys(b)]));
-  const nice = k => (PRICE_LABELS[k] || k).replace('niswan › ','النوالات › ').replace('takhrit › ','التخريط › ').replace('sales › ','المبيعات › ').replace('withPeel','مع القشر').replace('withoutPeel','من غير قشر');
+  const nice = k => (PRICE_LABELS[k] || k).replace('niswan › ','النوالات › ').replace('takhrit › ','التخريط › ').replace('sales › ','المبيعات › ').replace('purchases › ','المشتريات › ').replace('withPeel','مع القشر').replace('withoutPeel','من غير قشر');
   return keys.filter(k=>String(a[k]??'')!==String(b[k]??'')).map(k=>`${nice(k)}: ${a[k]===undefined||a[k]===''?'—':a[k]} ← ${b[k]===undefined||b[k]===''?'—':b[k]}`);
 }
 
@@ -3283,6 +3287,29 @@ function PricingPage({db,setDb}){
           </div>
         ))}
         <label className="block max-w-[180px]"><span className="block text-xs font-bold text-ink/70 mb-1">الخرشوف الأخضر (بالكوز)</span><input type="number" inputMode="decimal" value={draft.sales['أخضر'] ?? ''} onChange={e=>set(['sales','أخضر'], e.target.value)} className={inp}/></label>
+      </div>
+
+      <div className={card}>
+        <h3 className="font-bold text-leaf-deep mb-1">المشتريات (الرصيف)</h3>
+        <p className="text-xs text-ink/60 mb-3">بيتطبق على كل البائعين، إلا لو للبائع «تسعير خاص» أو السعر مكتوب في الكارتة.</p>
+        <div className="mb-3">
+          <div className="text-xs font-bold text-ink/70 mb-2">أخضر (بالكوز)</div>
+          <div className="grid grid-cols-3 gap-2 max-w-md">
+            {['فرنساوي','بلدي','فرزة'].map(t=>(
+              <label key={t}><span className="block text-xs text-ink/70 mb-1">{t}</span><input type="number" inputMode="decimal" value={(draft.purchases||{})[t] ?? ''} onChange={e=>set(['purchases',t], e.target.value)} className={inp}/></label>
+            ))}
+          </div>
+        </div>
+        {[['مصنّع — درجة أولى (بالكيلو)', ' (أولى)'], ['مصنّع — درجة ثانية (بالكيلو)', ' (ثانية)']].map(([title, suf])=>(
+          <div key={suf} className="mb-3 last:mb-0">
+            <div className="text-xs font-bold text-ink/70 mb-2">{title}</div>
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+              {['قطع','كاسات','قرص','حشو','شرايح','حدوة'].map(t=>(
+                <label key={t}><span className="block text-xs text-ink/70 mb-1">{t}</span><input type="number" inputMode="decimal" value={(draft.purchases||{})[t+suf] ?? ''} onChange={e=>set(['purchases',t+suf], e.target.value)} className={inp}/></label>
+              ))}
+            </div>
+          </div>
+        ))}
       </div>
 
       <div className={card}>

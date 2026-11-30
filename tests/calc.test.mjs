@@ -154,3 +154,15 @@ test('المبيعات: الخصم المكتوب بيتطبق على الأخض
   assert.equal(C.calcSalesEntry(g, ps, person), 200);
   assert.equal(C.calcSalesEntry({...g, discount:5}, ps, person), 190);
 });
+
+test('المشتريات: سعر صفحة التسعير ← بعد سعر البائع الخاص والسعر المكتوب', () => {
+  const d = db({ priceWeeks:[W('2026-11-28',{ purchases:{ 'فرنساوي':1.8, 'قطع (أولى)':25 } })] });
+  const ps = C.getPriceSetForDate(d, '2026-11-30');
+  const g = { date:'2026-11-30', kind:'أخضر', itemType:'فرنساوي', quantity:100 };
+  assert.equal(C.calcRaseefEntry(g, ps, null), 180);
+  assert.equal(C.calcRaseefEntry({ date:'2026-11-30', kind:'مصنع', itemType:'قطع', grade:'درجة أولى', quantity:10 }, ps, null), 250);
+  const seller = { weeklyPrices:[{ weekStart:'2026-11-28', prices:{ 'فرنساوي':2 }, discount:0 }] };
+  assert.equal(C.calcRaseefEntry(g, ps, seller), 200);
+  assert.equal(C.calcRaseefEntry({...g, price:1.5}, ps, seller), 150);
+  assert.equal(C.isMissingPrice({...g, itemType:'بلدي'}, C.calcRaseefEntry({...g, itemType:'بلدي'}, ps, null)), true);
+});
