@@ -1425,11 +1425,11 @@ function PageTabs({ items, value, onChange, compact=false }){
     <div className="grid gap-2 md:gap-3" style={{gridTemplateColumns:`repeat(${items.length}, minmax(0, 1fr))`}} role="tablist">
       {items.map(it=>{ const on = value===it.key; return (
         <button key={it.key} role="tab" aria-selected={on} onClick={()=>onChange(it.key)}
-          className={`rounded-2xl border-2 px-2 py-3 ${compact?'md:px-3 md:justify-center md:gap-2':'md:px-4 md:justify-start md:gap-3'} md:py-3.5 transition flex flex-col md:flex-row items-center gap-1 text-center md:text-right min-w-0 ${on?'bg-leaf-deep border-leaf-deep text-cream shadow-card':'bg-white border-leaf-line/60 text-ink/80 hover:border-leaf-mid hover:text-leaf-deep'}`}>
+          className={`rounded-2xl border-2 px-2 py-3 ${compact?'md:px-3 md:justify-center md:gap-2':'md:px-4 md:justify-start md:gap-3'} md:py-3.5 transition flex flex-col md:flex-row items-center gap-1 text-center md:text-right min-w-0 ${on?'bg-leaf-deep border-leaf-deep text-cream shadow-card':'bg-white border-leaf-bright/70 text-leaf-deep hover:border-leaf-mid hover:bg-leaf-pale/30'}`}>
           {compact ? <Icon name={it.icon} className="w-5 h-5 shrink-0"/> : <span className={`w-9 h-9 md:w-10 md:h-10 rounded-xl flex items-center justify-center shrink-0 ${on?'bg-white/15':'bg-leaf-pale text-leaf-deep'}`}><Icon name={it.icon} className="w-5 h-5"/></span>}
           <span className="min-w-0 md:flex-1">
             <span className="block font-bold text-sm md:text-base leading-tight whitespace-nowrap truncate"><span className={full}>{it.label}</span><span className={shortCls}>{it.short||it.label}</span></span>
-            {it.hint && <span className={`hidden md:block text-xs mt-0.5 truncate ${on?'text-cream/75':'text-ink/55'}`}>{it.hint}</span>}
+            {it.hint && <span className={`hidden md:block text-xs mt-0.5 truncate ${on?'text-cream/75':'text-leaf-mid/80'}`}>{it.hint}</span>}
           </span>
           {it.count!=null && <span className={`num text-xs font-bold rounded-full px-2 py-0.5 shrink-0 ${on?'bg-white/20 text-cream':'bg-leaf-pale text-leaf-deep'}`}>{it.count}</span>}
         </button>
