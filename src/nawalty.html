@@ -1910,7 +1910,7 @@ function SakinaWeekTable({ person, db }){
 function PersonAccount(props){
   const {title, icon, personLabel, entryLabel, paymentsLabel, entryColumns, extraColumns, calcEntryTotal, db, people, setPeople,
     weeklyGrouping, weeklyQtyText, hideHeader, remote, verse, showWeeklyPricing, personType,
-    direction='payable', earnedLabel='المستحق', paidLabel='المدفوع', columnVisible, afterAddEntry} = props;
+    direction='payable', earnedLabel='المستحقات', paidLabel='الواصل', columnVisible, afterAddEntry} = props;
   // على الموبايل بنبدأ بالقائمة، وعلى الشاشة الكبيرة بأول شخص
   const [selected,setSelected]=useState(()=> (window.innerWidth >= 1024 || people.length === 1) ? (people[0]?.id || null) : null);
   const [entryForm,setEntryForm]=useState({});
@@ -2103,9 +2103,9 @@ function PersonAccount(props){
 
               <div className={`grid ${t.opening?'grid-cols-2':'grid-cols-3'} sm:grid-cols-4 gap-2 md:gap-3`}>
                 {t.opening ? <div className="bg-white rounded-xl border border-leaf-line/30 p-3 text-center"><div className="text-xs text-ink/65 mb-1">رصيد أول الموسم</div><div className="font-bold num">{num(t.opening)}</div></div> : null}
-                <div className="bg-white rounded-xl border border-leaf-line/30 p-3 text-center"><div className="text-xs text-ink/65 mb-1">{personType==='sakina_worker' ? 'المستحقات' : earnedLabel}</div><div className="font-bold num">{num(t.earned)}</div></div>
-                <div className="bg-white rounded-xl border border-leaf-line/30 p-3 text-center"><div className="text-xs text-ink/65 mb-1">{personType==='sakina_worker' ? 'الواصل' : paidLabel}</div><div className="font-bold num text-gold-dark">{num(t.paid)}</div></div>
-                <div className={`rounded-xl p-3 text-center text-white ${t.opening?'':'col-span-1'} ${b.tone==='rust'?'bg-rust':b.tone==='gold'?'bg-gold':'bg-leaf-deep'}`}><div className="text-xs opacity-90 mb-1">{personType==='sakina_worker' ? (b.amount===0 ? 'خالص' : t.remaining>0 ? 'الباقي' : 'واصلها زيادة') : b.text}</div><div className="font-bold num text-lg">{num(b.amount)}</div></div>
+                <div className="bg-white rounded-xl border border-leaf-line/30 p-3 text-center"><div className="text-xs text-ink/65 mb-1">{earnedLabel}</div><div className="font-bold num">{num(t.earned)}</div></div>
+                <div className="bg-white rounded-xl border border-leaf-line/30 p-3 text-center"><div className="text-xs text-ink/65 mb-1">{paidLabel}</div><div className="font-bold num text-gold-dark">{num(t.paid)}</div></div>
+                <div className={`rounded-xl p-3 text-center text-white ${t.opening?'':'col-span-1'} ${b.tone==='rust'?'bg-rust':b.tone==='gold'?'bg-gold':'bg-leaf-deep'}`}><div className="text-xs opacity-90 mb-1">{b.amount===0 ? 'خالص' : t.remaining>0 ? 'الباقي' : 'واصل زيادة'}</div><div className="font-bold num text-lg">{num(b.amount)}</div></div>
               </div>
 
               {t.missing > 0 && (
@@ -2315,7 +2315,7 @@ function JalabaPage({db}){
   return <ConnectedPersonPage title="الجلابة" icon="truck" personLabel="جلاب" entryLabel="التوريدات" paymentsLabel="المدفوع للجلاب" showWeeklyPricing personType="jalab"
     verse="﴿اللَّهُ الَّذِي خَلَقَ السَّمَاوَاتِ وَالْأَرْضَ وَأَنزَلَ مِنَ السَّمَاءِ مَاءً فَأَخْرَجَ بِهِ مِنَ الثَّمَرَاتِ رِزْقًا لَّكُمْ﴾"
     entryColumns={entryColumns} calcEntryTotal={calcJalabEntry} db={db} remote={remote}
-    weeklyGrouping weeklyQtyText={weeklyQtyText} earnedLabel="قيمة التوريد" paidLabel="المدفوع"/>;
+    weeklyGrouping weeklyQtyText={weeklyQtyText} earnedLabel="المستحقات" paidLabel="الواصل"/>;
 }
 
 // أعمدة كارتة المبيعات/المشتريات
@@ -2366,7 +2366,7 @@ function RaseefPage({db}){
     verse="﴿إِلَّا أَن تَكُونَ تِجَارَةً عَن تَرَاضٍ مِّنكُمْ﴾"
     entryColumns={tradeColumns(db, 'purchase')} extraColumns={tradeExtras(db, 'purchase')} columnVisible={tradeColumnVisible(db, 'purchase')}
     calcEntryTotal={calcRaseefEntry} remote={makePersonRemote('raseef', SECTION_FIELDS.raseef)} db={db}
-    showWeeklyPricing personType="raseef" weeklyGrouping earnedLabel="قيمة المشتريات" paidLabel="المدفوع"/>;
+    showWeeklyPricing personType="raseef" weeklyGrouping earnedLabel="المستحقات" paidLabel="الواصل"/>;
 }
 
 function SalesPage({db}){
@@ -2387,7 +2387,7 @@ function SalesPage({db}){
     verse="﴿وَمَا مِن دَابَّةٍ فِي الْأَرْضِ إِلَّا عَلَى اللَّهِ رِزْقُهَا﴾"
     entryColumns={tradeColumns(db, 'sales', equipCols)} extraColumns={tradeExtras(db, 'sales')} columnVisible={tradeColumnVisible(db, 'sales')}
     calcEntryTotal={calcSalesEntry} remote={makePersonRemote('factories', SECTION_FIELDS.factories)} db={db}
-    showWeeklyPricing personType="factory" weeklyGrouping direction="receivable" earnedLabel="قيمة المبيعات" paidLabel="الواصل"
+    showWeeklyPricing personType="factory" weeklyGrouping direction="receivable" earnedLabel="المستحقات" paidLabel="الواصل"
     afterAddEntry={afterAddEntry}/>;
 }
 
@@ -2444,7 +2444,7 @@ function SakinaPage({db}){
             <button onClick={()=>removeSakina(sakina)} className="text-rust text-xs flex items-center gap-1 p-2"><Icon name="trash" className="w-4 h-4"/>حذف النوالة</button>
           </div>
           <ConnectedPersonPage key={sakina.id} hideHeader personLabel="عاملة" entryLabel="عمليات التقشير" personType="sakina_worker"
-            entryColumns={entryColumns} calcEntryTotal={calcSakinaEntry} db={db} earnedLabel="المستحق" paidLabel="المدفوع"
+            entryColumns={entryColumns} calcEntryTotal={calcSakinaEntry} db={db} earnedLabel="المستحقات" paidLabel="الواصل"
             remote={makePersonRemote('sakina-workers', SECTION_FIELDS.sakinaWorkers, {listPath:`/api/sakinas/${sakina.id}/workers`, itemKey:'sakina-workers', nestedKey:'sakina-worker'})}/>
         </div>
       )}
