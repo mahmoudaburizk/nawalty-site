@@ -86,6 +86,7 @@ function Icon({name, className="w-5 h-5"}){
     case "grid": return <svg viewBox="0 0 24 24" className={className} {...p}><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>;
     case "receipt": return <svg viewBox="0 0 24 24" className={className} {...p}><path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2Z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>;
     case "truck": return <svg viewBox="0 0 24 24" className={className} {...p}><path d="M3 7h11v9H3z"/><path d="M14 11h4l3 3v2h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17.5" cy="18" r="1.6"/></svg>;
+    case "calendar": return <svg viewBox="0 0 24 24" className={className} {...p}><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>;
     case "user": return <svg viewBox="0 0 24 24" className={className} {...p}><circle cx="12" cy="8" r="3.4"/><path d="M4.5 20c1.5-4 4-6 7.5-6s6 2 7.5 6"/></svg>;
     case "leaf": return <svg viewBox="0 0 24 24" className={className} {...p}><path d="M20 4C10 4 4 10 4 20c10 0 16-6 16-16Z"/><path d="M6 18 18 6"/></svg>;
     case "blade": return <svg viewBox="0 0 24 24" className={className} {...p}><path d="M3 21 15 9"/><path d="M13 7l4-4 4 4-4 4z"/><path d="M9 15l3 3"/></svg>;
@@ -1415,6 +1416,28 @@ function Topbar({title, setMobileOpen, setPage}){
 }
 
 /* ---------------------------------------------------------- SHARED UI ---------------------------------------------------------- */
+// التابات الموحدة لكل الصفحات: بتتحط تحت عنوان الصفحة على طول
+// items: [{key, label, short?, icon, hint?, count?}]
+function PageTabs({ items, value, onChange, compact=false }){
+  // compact: للتابات اللي جوه عمود ضيق (حساب شخص) — أيقونة صغيرة واسم مختصر إلا على الشاشات الواسعة جداً
+  const full = compact ? 'hidden 2xl:inline' : 'hidden md:inline', shortCls = compact ? '2xl:hidden' : 'md:hidden';
+  return (
+    <div className="grid gap-2 md:gap-3" style={{gridTemplateColumns:`repeat(${items.length}, minmax(0, 1fr))`}} role="tablist">
+      {items.map(it=>{ const on = value===it.key; return (
+        <button key={it.key} role="tab" aria-selected={on} onClick={()=>onChange(it.key)}
+          className={`rounded-2xl border-2 px-2 py-3 ${compact?'md:px-3 md:justify-center md:gap-2':'md:px-4 md:justify-start md:gap-3'} md:py-3.5 transition flex flex-col md:flex-row items-center gap-1 text-center md:text-right min-w-0 ${on?'bg-leaf-deep border-leaf-deep text-cream shadow-card':'bg-white border-leaf-line/60 text-ink/80 hover:border-leaf-mid hover:text-leaf-deep'}`}>
+          {compact ? <Icon name={it.icon} className="w-5 h-5 shrink-0"/> : <span className={`w-9 h-9 md:w-10 md:h-10 rounded-xl flex items-center justify-center shrink-0 ${on?'bg-white/15':'bg-leaf-pale text-leaf-deep'}`}><Icon name={it.icon} className="w-5 h-5"/></span>}
+          <span className="min-w-0 md:flex-1">
+            <span className="block font-bold text-sm md:text-base leading-tight whitespace-nowrap truncate"><span className={full}>{it.label}</span><span className={shortCls}>{it.short||it.label}</span></span>
+            {it.hint && <span className={`hidden md:block text-xs mt-0.5 truncate ${on?'text-cream/75':'text-ink/55'}`}>{it.hint}</span>}
+          </span>
+          {it.count!=null && <span className={`num text-xs font-bold rounded-full px-2 py-0.5 shrink-0 ${on?'bg-white/20 text-cream':'bg-leaf-pale text-leaf-deep'}`}>{it.count}</span>}
+        </button>
+      ); })}
+    </div>
+  );
+}
+
 function VerseHeader({text}){
   if(!text) return null;
   return (
@@ -1910,7 +1933,7 @@ function SakinaWeekTable({ person, db }){
 function PersonAccount(props){
   const {title, icon, personLabel, entryLabel, paymentsLabel, entryColumns, extraColumns, calcEntryTotal, db, people, setPeople,
     weeklyGrouping, weeklyQtyText, hideHeader, remote, verse, showWeeklyPricing, personType,
-    direction='payable', earnedLabel='المستحقات', paidLabel='المدفوع', columnVisible, afterAddEntry} = props;
+    direction='payable', earnedLabel='المستحقات', paidLabel='المدفوع', columnVisible, afterAddEntry, pageTabs} = props;
   // على الموبايل بنبدأ بالقائمة، وعلى الشاشة الكبيرة بأول شخص
   const [selected,setSelected]=useState(()=> (window.innerWidth >= 1024 || people.length === 1) ? (people[0]?.id || null) : null);
   const [entryForm,setEntryForm]=useState({});
@@ -2049,6 +2072,7 @@ function PersonAccount(props){
     <div className={hideHeader?'':'p-4 md:p-8'}>
       {!hideHeader && <VerseHeader text={verse}/>}
       {!hideHeader && <h1 className="hidden md:flex font-display text-3xl text-leaf-deep mb-5 items-center gap-2"><Icon name={icon} className="w-7 h-7"/>{title}</h1>}
+      {!hideHeader && pageTabs && <div className="mb-5">{pageTabs}</div>}
 
       <div className="flex flex-col lg:flex-row gap-5">
         <div className={`lg:w-80 shrink-0 ${person ? 'hidden lg:block' : ''}`}>
@@ -2146,16 +2170,11 @@ function PersonAccount(props){
                 </div>
               )}
 
-              <div className="grid grid-cols-3 gap-2 md:gap-3" role="tablist">
-                {[['entries', entryLabel||'العمليات', 'العمليات', person.entries.length, 'receipt'], ['payments', paymentsLabel||'المدفوعات', 'الدفعات', person.payments.length, 'coin'], ['weeks', personType==='sakina_worker' ? 'أسبوع بأسبوع' : 'حساب الأسابيع', 'الأسابيع', null, 'trend']].map(([k,label,short,count,icon])=>(
-                  <button key={k} role="tab" aria-selected={section===k} onClick={()=>setSection(k)}
-                    className={`rounded-2xl border-2 px-2 py-3 md:py-3.5 font-bold transition flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 ${section===k?'bg-leaf-deep border-leaf-deep text-cream shadow-card':'bg-white border-leaf-line/60 text-ink/80 hover:border-leaf-mid hover:text-leaf-deep'}`}>
-                    <Icon name={icon} className="w-5 h-5 shrink-0"/>
-                    <span className="text-sm lg:text-[15px] leading-tight text-center whitespace-nowrap"><span className="hidden sm:inline">{label}</span><span className="sm:hidden">{short}</span></span>
-                    {count!==null && <span className={`num text-xs font-bold rounded-full px-2 py-0.5 ${section===k?'bg-white/20 text-cream':'bg-leaf-pale text-leaf-deep'}`}>{count}</span>}
-                  </button>
-                ))}
-              </div>
+              <PageTabs compact value={section} onChange={setSection} items={[
+                {key:'entries', label:entryLabel||'العمليات', short:'العمليات', icon:'receipt', count:person.entries.length},
+                {key:'payments', label:paymentsLabel||'المدفوعات', short:'الدفعات', icon:'coin', count:person.payments.length},
+                {key:'weeks', label:personType==='sakina_worker' ? 'أسبوع بأسبوع' : 'حساب الأسابيع', short:'الأسابيع', icon:'trend'},
+              ]}/>
 
               {section==='entries' && (
               <div className="bg-white rounded-2xl shadow-card border border-leaf-line/30 p-4">
@@ -2461,20 +2480,10 @@ function TakhritPage({db}){
       render:(row)=>{ const t = calcTakhritEntry(row, getPriceSetForDate(db,row.date)); const q = parseFloat(row.barrels)||0; if(isMissingPrice(row,t)) return <span className="text-rust font-bold">بدون سعر</span>; return <span className="num">{toNum(row.price)!==null && priceTag('يدوي','bg-gold/15 text-gold-dark')}{num(q?t/q:0)}</span>; },
       pdf:(row)=>{ const t = calcTakhritEntry(row, getPriceSetForDate(db,row.date)); const q = parseFloat(row.barrels)||0; return isMissingPrice(row,t)?'بدون سعر':num(q?t/q:0); }},
   ];
-  const common = { entryColumns, calcEntryTotal: calcTakhritEntry, db, personType:'takhrit', entryLabel:'عمليات التخريط', personLabel:'نفر', icon:'blade', verse:'﴿إِنَّ اللَّهَ يَأْمُرُ بِالْعَدْلِ وَالْإِحْسَانِ﴾', weeklyGrouping:true };
+  const common = { entryColumns, calcEntryTotal: calcTakhritEntry, db, personType:'takhrit', entryLabel:'عمليات التخريط', personLabel:'نفر', icon:'blade', verse:'﴿إِنَّ اللَّهَ يَأْمُرُ بِالْعَدْلِ وَالْإِحْسَانِ﴾', weeklyGrouping:true,
+    pageTabs: <PageTabs value={tab} onChange={setTab} items={[{key:'fixed', label:'أنفار التخريط الثابتين', short:'الثابتين', icon:'blade'}, {key:'banadeer', label:'البنادير', icon:'user'}]}/> };
   return (
     <div>
-      <div className="px-4 md:px-8 pt-4">
-        <div className="grid grid-cols-2 gap-3 max-w-2xl">
-          {[['fixed','أنفار التخريط الثابتين'],['banadeer','البنادير']].map(([k,label])=>(
-            <button key={k} onClick={()=>setTab(k)} aria-pressed={tab===k}
-              className={`rounded-2xl px-4 py-4 md:py-5 text-right border-2 transition flex items-center gap-3 ${tab===k?'bg-leaf-deep border-leaf-deep text-cream shadow-card':'bg-white border-leaf-line/50 text-ink hover:border-leaf-mid'}`}>
-              <span className={`w-10 h-10 md:w-12 md:h-12 rounded-xl flex items-center justify-center shrink-0 ${tab===k?'bg-white/15':'bg-leaf-pale text-leaf-deep'}`}><Icon name={k==='fixed'?'blade':'user'} className="w-5 h-5 md:w-6 md:h-6"/></span>
-              <span className="min-w-0"><span className="block font-bold text-base md:text-lg leading-tight">{label}</span></span>
-            </button>
-          ))}
-        </div>
-      </div>
       {tab==='fixed'
         ? <ConnectedPersonPage key="fixed" title="أنفار التخريط الثابتين" {...common} remote={makePersonRemote('takhrit-fixed', SECTION_FIELDS.takhrit)}/>
         : <ConnectedPersonPage key="banadeer" title="البنادير" {...common} remote={makePersonRemote('banadeer', SECTION_FIELDS.takhrit)}/>}
@@ -2542,15 +2551,11 @@ function ExpensesPage({db, setDb}){
     <div className="p-4 md:p-8 space-y-5">
       <VerseHeader text="﴿وَلَا تُبَذِّرْ تَبْذِيرًا﴾"/>
       <h1 className="hidden md:flex font-display text-3xl text-leaf-deep items-center gap-2"><Icon name="wallet" className="w-7 h-7"/>المصاريف والعربيات والشركاء</h1>
-      <div className="grid grid-cols-3 gap-2 md:gap-3" role="tablist">
-        {[['expenses','المصاريف','wallet','أكل، بودرة، سيتريك…'],['transport','العربيات','truck','النقل والمشاوير'],['partners','الشركاء','users','الإيداع والسحب']].map(([k,label,icon,sub])=>(
-          <button key={k} role="tab" aria-selected={tab===k} onClick={()=>setTab(k)}
-            className={`rounded-2xl border-2 px-2 py-3 md:px-4 md:py-4 transition flex flex-col md:flex-row items-center md:justify-start gap-1 md:gap-3 text-center md:text-right ${tab===k?'bg-leaf-deep border-leaf-deep text-cream shadow-card':'bg-white border-leaf-line/60 text-ink/80 hover:border-leaf-mid hover:text-leaf-deep'}`}>
-            <span className={`w-9 h-9 md:w-11 md:h-11 rounded-xl flex items-center justify-center shrink-0 ${tab===k?'bg-white/15':'bg-leaf-pale text-leaf-deep'}`}><Icon name={icon} className="w-5 h-5"/></span>
-            <span className="min-w-0"><span className="block font-bold text-sm md:text-base leading-tight">{label}</span><span className={`hidden md:block text-xs mt-0.5 ${tab===k?'text-cream/75':'text-ink/55'}`}>{sub}</span></span>
-          </button>
-        ))}
-      </div>
+      <PageTabs value={tab} onChange={setTab} items={[
+        {key:'expenses', label:'المصاريف', icon:'wallet', hint:'أكل، بودرة، سيتريك…'},
+        {key:'transport', label:'العربيات', icon:'truck', hint:'النقل والمشاوير'},
+        {key:'partners', label:'الشركاء', icon:'users', hint:'الإيداع والسحب'},
+      ]}/>
       {tab==='expenses' && (loading ? <LoadingBox/> : error ? <ErrorBox error={error} onRetry={load}/> :
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-3 max-w-md">
@@ -3193,7 +3198,6 @@ function PricingPage({db,setDb}){
   const log = auditRead().filter(a=>a.section==='التسعير').slice(0, 40);
   const scopeLabel = a => { const s = (a.after||a.before||{}); return s.scope==='season' ? 'التسعير الموسمي' : s.scope==='day' ? 'يوم '+formatDateShort(s.week_start) : s.scope==='lock' ? ((s.prices&&s.prices.locked===false)?'فتح ':'قفل ')+'أسبوع '+getWeekRangeLabel(s.week_start) : 'أسبوع '+getWeekRangeLabel(normalizeWeekStart(s.week_start)); };
   const srcCls = src.kind==='saved' ? 'bg-leaf-pale text-leaf-deep border-leaf-line' : src.kind==='carry' ? 'bg-gold/15 text-gold-dark border-gold/40' : 'bg-rust/10 text-rust border-rust/30';
-  const tabBtn = (m, l) => <button onClick={()=>setMode(m)} aria-pressed={mode===m} className={`py-2.5 rounded-xl text-sm font-bold transition ${mode===m?'bg-white text-leaf-deep shadow-sm':'text-ink/65'}`}>{l}</button>;
   const card = "bg-white rounded-3xl shadow-card border border-leaf-line/30 p-4 md:p-6";
   const inp = "w-full rounded-xl border border-leaf-line/70 px-3 py-2.5 num bg-white";
 
@@ -3201,8 +3205,12 @@ function PricingPage({db,setDb}){
     <div className="p-4 md:p-8 space-y-5 max-w-4xl mx-auto">
       <VerseHeader text="﴿وَأَوْفُوا الْكَيْلَ وَلَا تَكُونُوا مِنَ الْمُخْسِرِينَ﴾"/>
       <h1 className="hidden md:flex font-display text-3xl text-leaf-deep items-center gap-2"><Icon name="tag" className="w-7 h-7"/>التسعير</h1>
+      <PageTabs value={mode} onChange={setMode} items={[
+        {key:'weekly', label:'أسبوعي', icon:'calendar', hint:'أسعار كل أسبوع'},
+        {key:'daily', label:'يومي', icon:'edit', hint:'سعر خاص ليوم معين'},
+        {key:'seasonal', label:'موسمي', icon:'leaf', hint:'سعر ثابت للموسم'},
+      ]}/>
       <details className="text-sm text-ink/75 bg-white/60 rounded-2xl px-4 py-2"><summary className="cursor-pointer font-bold text-leaf-deep py-1">إزاي الأسعار بتتطبق؟</summary><p className="pb-2">الأولوية: <b>تسعير اليوم ← تسعير الأسبوع ← آخر أسبوع متسعّر قبله ← الموسمي</b>. أي تعديل بيتطبق على كل عمليات الفترة دي (الكشوف القديمة والربح).</p></details>
-      <div className="grid grid-cols-3 gap-1 bg-creamdark/70 p-1 rounded-2xl max-w-md">{tabBtn('weekly','أسبوعي')}{tabBtn('daily','يومي')}{tabBtn('seasonal','موسمي')}</div>
 
       <div className={card+" space-y-3"}>
         {mode==='weekly' && (
