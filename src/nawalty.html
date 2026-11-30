@@ -2538,12 +2538,19 @@ function ExpensesPage({db, setDb}){
     {key:'name', label:'وصف', type:'text'},
     {key:'amount', label:'المبلغ', type:'number', isTotal:true},
   ];
-  const tabBtn = (k, l) => <button onClick={()=>setTab(k)} aria-pressed={tab===k} className={`py-2.5 rounded-xl text-sm font-bold ${tab===k?'bg-white text-leaf-deep shadow-sm':'text-ink/65'}`}>{l}</button>;
   return (
     <div className="p-4 md:p-8 space-y-5">
       <VerseHeader text="﴿وَلَا تُبَذِّرْ تَبْذِيرًا﴾"/>
       <h1 className="hidden md:flex font-display text-3xl text-leaf-deep items-center gap-2"><Icon name="wallet" className="w-7 h-7"/>المصاريف والعربيات والشركاء</h1>
-      <div className="grid grid-cols-3 gap-1 bg-creamdark/70 p-1 rounded-2xl max-w-md">{tabBtn('expenses','المصاريف')}{tabBtn('transport','العربيات')}{tabBtn('partners','الشركاء')}</div>
+      <div className="grid grid-cols-3 gap-2 md:gap-3" role="tablist">
+        {[['expenses','المصاريف','wallet','أكل، بودرة، سيتريك…'],['transport','العربيات','truck','النقل والمشاوير'],['partners','الشركاء','users','الإيداع والسحب']].map(([k,label,icon,sub])=>(
+          <button key={k} role="tab" aria-selected={tab===k} onClick={()=>setTab(k)}
+            className={`rounded-2xl border-2 px-2 py-3 md:px-4 md:py-4 transition flex flex-col md:flex-row items-center md:justify-start gap-1 md:gap-3 text-center md:text-right ${tab===k?'bg-leaf-deep border-leaf-deep text-cream shadow-card':'bg-white border-leaf-line/60 text-ink/80 hover:border-leaf-mid hover:text-leaf-deep'}`}>
+            <span className={`w-9 h-9 md:w-11 md:h-11 rounded-xl flex items-center justify-center shrink-0 ${tab===k?'bg-white/15':'bg-leaf-pale text-leaf-deep'}`}><Icon name={icon} className="w-5 h-5"/></span>
+            <span className="min-w-0"><span className="block font-bold text-sm md:text-base leading-tight">{label}</span><span className={`hidden md:block text-xs mt-0.5 ${tab===k?'text-cream/75':'text-ink/55'}`}>{sub}</span></span>
+          </button>
+        ))}
+      </div>
       {tab==='expenses' && (loading ? <LoadingBox/> : error ? <ErrorBox error={error} onRetry={load}/> :
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-3 max-w-md">
