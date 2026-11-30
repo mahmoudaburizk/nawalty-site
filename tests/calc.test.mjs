@@ -138,3 +138,19 @@ test('الجلابة: العملية من غير وحدة بتتسجل بالك�
   assert.equal(o.unit, 'كوز');
   assert.equal(o.kuz, 500);
 });
+
+test('الجلابة: نسبة الخصم في التوريد، وإلا خصم الجلاب الأسبوعي', () => {
+  const d = db({ priceWeeks:[W('2026-11-28',{jalabPerKuz:4})] });
+  const ps = C.getPriceSetForDate(d, '2026-11-30');
+  const person = { weeklyPrices:[{ weekStart:'2026-11-28', prices:{}, discount:10 }] };
+  assert.equal(C.calcJalabEntry({ date:'2026-11-30', kuz:100, itemType:'فرنساوي' }, ps, null), 400);
+  assert.equal(C.calcJalabEntry({ date:'2026-11-30', kuz:100, itemType:'فرنساوي' }, ps, person), 360);
+  assert.equal(C.calcJalabEntry({ date:'2026-11-30', kuz:100, itemType:'فرنساوي', discount:5 }, ps, person), 380);
+});
+test('المبيعات: الخصم المكتوب بيتطبق على الأخضر كمان، وخصم التاجر لأ', () => {
+  const ps = C.getPriceSetForDate(db(), '2026-11-30');
+  const person = { weeklyPrices:[{ weekStart:'2026-11-28', prices:{'فرنساوي':2}, discount:10 }] };
+  const g = { date:'2026-11-30', kind:'أخضر', itemType:'فرنساوي', quantity:100 };
+  assert.equal(C.calcSalesEntry(g, ps, person), 200);
+  assert.equal(C.calcSalesEntry({...g, discount:5}, ps, person), 190);
+});

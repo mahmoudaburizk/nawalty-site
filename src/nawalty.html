@@ -837,21 +837,26 @@ function getPersonWeeklyConfig(person, dateStr){
 function calcJalabEntry(e, ps, person){
   const qty = parseFloat(e.kuz) || 0;
   const byTon = e.unit === 'طن';
-  const manual = toNum(e.price);
-  if(manual !== null) return qty * manual;
   const wk = getPersonWeeklyConfig(person, e.date);
+  // نسبة الخصم: المكتوبة في التوريد ← خصم الجلاب الأسبوعي ← مفيش
+  const manualDisc = toNum(e.discount);
+  const wkDisc = wk ? toNum(wk.discount) : null;
+  const disc = manualDisc !== null ? manualDisc : (wkDisc !== null ? wkDisc : 0);
+  const net = gross => gross * (1 - disc / 100);
+  const manual = toNum(e.price);
+  if(manual !== null) return net(qty * manual);
   if(wk && wk.prices){
     if(byTon){
       const t = toNum(wk.prices['طن']);
-      if(t !== null) return qty * t;
+      if(t !== null) return net(qty * t);
     } else {
       const own = toNum(wk.prices[fixLegacy(e.itemType)]);
-      if(own !== null) return qty * own;
+      if(own !== null) return net(qty * own);
       const general = toNum(wk.prices['عام']);
-      if(general !== null) return qty * general;
+      if(general !== null) return net(qty * general);
     }
   }
-  return qty * (toNum(byTon ? ps.jalabPerTon : ps.jalabPerKuz) || 0);
+  return net(qty * (toNum(byTon ? ps.jalabPerTon : ps.jalabPerKuz) || 0));
 }
 function calcSakinaEntry(e, ps){
   const niswan = ps.__niswan !== undefined ? ps.__niswan : (ps.niswan||{});
@@ -908,9 +913,9 @@ function getEntryPricingDetails(e, ps, person, mode='sales'){
   const price = hasManualPrice ? manualPrice : (personPrice !== null ? personPrice : (globalPrice || 0));
   const manualDisc = toNum(e.discount);
   const hasManualDiscount = manualDisc !== null;
-  const disc = isGreen ? 0 : (hasManualDiscount ? manualDisc : (personDiscount !== null ? personDiscount : 0));
+  const disc = hasManualDiscount ? manualDisc : (isGreen ? 0 : (personDiscount !== null ? personDiscount : 0));
   const rawTotal = qty * price;
-  const netTotal = isGreen ? rawTotal : rawTotal * (1 - disc / 100);
+  const netTotal = rawTotal * (1 - disc / 100);
   const missingPrice = !hasManualPrice && personPrice === null && globalPrice === null;
   const priceSource = hasManualPrice ? 'manual' : (personPrice !== null ? 'person' : (globalPrice !== null ? 'global' : 'none'));
   return { isGreen, qty, price, hasManualPrice, disc, hasManualDiscount, rawTotal, netTotal, missingPrice, priceSource };
@@ -935,6 +940,7 @@ const SECTION_FIELDS = {
     {local:'unit', server:'unit', type:'text', def:'كوز'},
     {local:'itemType', server:'item_type', type:'text'},
     {local:'price', server:'price', type:'number'},
+    {local:'discount', server:'discount', type:'number'},
   ],
   factories: [
     {local:'kind', server:'kind', type:'text'},
@@ -1685,7 +1691,7 @@ const PERSON_ITEM_LABEL = { 'عام': 'عام (أي نوع)', 'طن': 'سعر ا
 function PersonWeeklyPricing({ person, personType, onSavePrices, onClose }){
   const [weekStart, setWeekStart] = useState(getWeekStart(todayStr()));
   const groups = PERSON_PRICE_GROUPS[personType] || PERSON_PRICE_GROUPS.factory;
-  const hasDiscount = personType !== 'jalab';
+  const hasDiscount = true;
   const existingWeek = (person.weeklyPrices || []).find(w => w.weekStart === weekStart);
   const active = getPersonWeeklyConfig(person, weekStart);
   const [draftPrices, setDraftPrices] = useState({});
@@ -2311,6 +2317,12 @@ function ConnectedPersonPage(props){
 /* ---------------------------------------------------------- MODULE PAGES ---------------------------------------------------------- */
 const priceTag = (text, cls) => <span className={`text-xs font-bold px-1.5 py-0.5 rounded-md mr-1 ${cls}`}>{text}</span>;
 
+// نسبة الخصم الفعلية لتوريد جلاب (للعرض)
+function jalabDisc(row, person){
+  const m = toNum(row.discount); if(m !== null) return m;
+  const wk = getPersonWeeklyConfig(person, row.date); const w = wk ? toNum(wk.discount) : null;
+  return w !== null ? w : 0;
+}
 function JalabaPage({db}){
   const entryColumns = [
     {key:'kuz', label:'الكمية', type:'number', required:true, render:row=>row.kuz===''||row.kuz==null?'—':num(row.kuz)+' '+(row.unit==='طن'?'طن':'كوز')},
@@ -2319,10 +2331,14 @@ function JalabaPage({db}){
       render:(row, person)=>{
         const q = parseFloat(row.kuz)||0; const t = calcJalabEntry(row, getPriceSetForDate(db,row.date), person);
         if(isMissingPrice(row, t)) return <span className="text-rust font-bold">بدون سعر</span>;
-        return <span className="num">{toNum(row.price)!==null && priceTag('يدوي','bg-gold/15 text-gold-dark')}{num(q ? t/q : 0)}</span>;
+        const d = jalabDisc(row, person); const gross = d<100 ? t/(1-d/100) : 0;
+        return <span className="num">{toNum(row.price)!==null && priceTag('يدوي','bg-gold/15 text-gold-dark')}{num(q ? gross/q : 0)}</span>;
       },
-      pdf:(row, person)=>{ const q = parseFloat(row.kuz)||0; const t = calcJalabEntry(row, getPriceSetForDate(db,row.date), person); return isMissingPrice(row,t) ? 'بدون سعر' : num(q ? t/q : 0); }
+      pdf:(row, person)=>{ const q = parseFloat(row.kuz)||0; const d = jalabDisc(row, person); const t = calcJalabEntry(row, getPriceSetForDate(db,row.date), person); const gross = d<100 ? t/(1-d/100) : 0; return isMissingPrice(row,t) ? 'بدون سعر' : num(q ? gross/q : 0); }
     },
+    {key:'discount', label:'الخصم %', formLabel:'نسبة الخصم %', placeholder:'فاضي = خصم الجلاب', type:'number',
+      render:(row, person)=>{ const d = jalabDisc(row, person); return d ? num(d)+'%' : '—'; },
+      pdf:(row, person)=>{ const d = jalabDisc(row, person); return d ? fmtNum(d)+'%' : '—'; }},
   ];
   const remote = makePersonRemote('jalaba', SECTION_FIELDS.jalaba);
   const weeklyQtyText = items => {
@@ -2358,9 +2374,9 @@ function tradeColumns(db, mode, extra=[]){
         pdf:(row, person)=>{ const d = getEntryPricingDetails(row, getPriceSetForDate(db, row.date), person, mode); return d.missingPrice ? 'بدون سعر' : num(d.price); }
       }
     );
-    if(!isGreen) cols.push({key:'discount', label:'الخصم %', formLabel:'خصم خاص % (اختياري)', type:'number', optional:true,
+    cols.push({key:'discount', label:'الخصم %', formLabel:'نسبة الخصم %', placeholder: isGreen ? 'فاضي = من غير خصم' : 'فاضي = خصم التاجر', type:'number',
       render:(row, person)=>{ const d = getEntryPricingDetails(row, getPriceSetForDate(db, row.date), person, mode); return d.disc ? num(d.disc)+'%' : '—'; },
-      pdf:(row, person)=>{ const d = getEntryPricingDetails(row, getPriceSetForDate(db, row.date), person, mode); return d.isGreen ? '—' : (d.disc ? fmtNum(d.disc)+'%' : '—'); }
+      pdf:(row, person)=>{ const d = getEntryPricingDetails(row, getPriceSetForDate(db, row.date), person, mode); return d.disc ? fmtNum(d.disc)+'%' : '—'; }
     });
     if(mode==='purchase') cols.push({key:'note', label:'ملاحظة', formLabel:'ملاحظة (اختياري)', type:'text', optional:true});
     return [...cols, ...extra];
@@ -2368,13 +2384,13 @@ function tradeColumns(db, mode, extra=[]){
 }
 function tradeExtras(db, mode){
   return [{key:'_rawTotal', label:'قبل الخصم', computed:true,
-    render:(row, person)=>{ const d = getEntryPricingDetails(row, getPriceSetForDate(db, row.date), person, mode); return d.isGreen ? '—' : num(d.rawTotal); },
-    pdf:(row, person)=>{ const d = getEntryPricingDetails(row, getPriceSetForDate(db, row.date), person, mode); return d.isGreen ? '—' : num(d.rawTotal); }}];
+    render:(row, person)=>{ const d = getEntryPricingDetails(row, getPriceSetForDate(db, row.date), person, mode); return d.disc ? num(d.rawTotal) : '—'; },
+    pdf:(row, person)=>{ const d = getEntryPricingDetails(row, getPriceSetForDate(db, row.date), person, mode); return d.disc ? num(d.rawTotal) : '—'; }}];
 }
-// عمود الخصم و«قبل الخصم» يظهروا بس لو فيه خصم فعلاً عند الشخص ده
+// عمود الخصم دايماً ظاهر، و«قبل الخصم» يظهر بس لو فيه خصم فعلاً عند الشخص ده
 function tradeColumnVisible(db, mode){
   return (key, person) => {
-    if(key !== 'discount' && key !== '_rawTotal') return true;
+    if(key !== '_rawTotal') return true;
     return (person.entries||[]).some(e => getEntryPricingDetails(e, getPriceSetForDate(db, e.date), person, mode).disc > 0);
   };
 }
