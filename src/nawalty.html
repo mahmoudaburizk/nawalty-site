@@ -2011,6 +2011,61 @@ function entrySummary(row, cols, person){
   return { main: main.map((m,i)=><React.Fragment key={i}>{i>0 && <span className="text-ink/35"> — </span>}{m}</React.Fragment>), sub };
 }
 
+
+/* ---------- لستة سجلات بسيطة + نافذة فورم عامة (المصاريف، الشركاء، المديونات…) ---------- */
+function dayParts(d){ if(!d) return null; const x = new Date(d+'T00:00:00'); if(isNaN(x.getTime())) return null; return { day: x.toLocaleDateString('ar-EG-u-nu-latn',{weekday:'long'}), dm: x.toLocaleDateString('ar-EG-u-nu-latn',{day:'numeric',month:'numeric'}) }; }
+function RecordRow({ x, r, onOpen }){
+  const d = dayParts(x.date);
+  return (
+    <button onClick={()=>onOpen(x)} className="w-full text-right px-4 py-3 flex items-center gap-3 hover:bg-cream/40">
+      {d && <span className="w-14 shrink-0 text-center"><span className="block text-[11px] text-ink/50">{d.day}</span><span className="block text-sm font-bold num">{d.dm}</span></span>}
+      {r.icon && <span className="w-9 h-9 rounded-full bg-leaf-pale text-leaf-deep flex items-center justify-center shrink-0"><Icon name={r.icon} className="w-4 h-4"/></span>}
+      <span className="flex-1 min-w-0"><span className="block font-bold text-sm truncate">{r.main}</span>{r.sub ? <span className="block text-xs text-ink/55 truncate">{r.sub}</span> : null}</span>
+      <span className={`shrink-0 text-left font-bold num ${r.cls||''}`}>{r.amount}</span>
+    </button>
+  );
+}
+function RecordList({ items, toRow, onOpen, byWeek=true, empty, weekTotal }){
+  if(!items.length) return <div className="bg-white rounded-2xl border border-leaf-line/30 p-10 text-center text-ink/60">{empty}</div>;
+  const sorted = items.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  if(!byWeek) return <div className="bg-white rounded-2xl border border-leaf-line/30 divide-y divide-leaf-line/15 overflow-hidden">{sorted.map(x=><RecordRow key={x.id} x={x} r={toRow(x)} onOpen={onOpen}/>)}</div>;
+  return (
+    <div className="space-y-3">{groupByWeek(sorted).map(w=>(
+      <div key={w.weekStart} className="bg-white rounded-2xl border border-leaf-line/30 overflow-hidden">
+        <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-cream/60 border-b border-leaf-line/20">
+          <span className="text-sm font-bold text-leaf-deep">أسبوع {w.label}</span>
+          {weekTotal && <b className="num text-sm">{weekTotal(w.items)}</b>}
+        </div>
+        <div className="divide-y divide-leaf-line/15">{w.items.map(x=><RecordRow key={x.id} x={x} r={toRow(x)} onOpen={onOpen}/>)}</div>
+      </div>
+    ))}</div>
+  );
+}
+// fields: [{key,label,type:'date'|'number'|'text'|'select', options, required, placeholder, showIf(form)}]
+function RecordSheet({ title, fields, initial, onSave, onDelete, onClose, saveLabel='حفظ', extra }){
+  const [form,setForm] = useState(initial);
+  const [bad,setBad] = useState({});
+  const list = (typeof fields==='function' ? fields(form) : fields).filter(f=>!f.showIf || f.showIf(form));
+  async function save(){
+    const b = {};
+    list.forEach(f=>{ if(!f.required) return; const v = form[f.key]; if(f.type==='number' ? !(parseFloat(v)>0) : !String(v||'').trim()) b[f.key] = true; });
+    if(Object.keys(b).length){ setBad(b); notify('كمّل الخانات اللي باللون الأحمر', {tone:'error'}); return; }
+    const ok = await onSave(form); if(ok !== false) onClose();
+  }
+  return (
+    <Sheet title={title} onClose={onClose}
+      footer={<div className="flex gap-2">
+        <button onClick={save} className="flex-1 bg-leaf-deep hover:bg-leaf-mid text-cream rounded-xl py-3 font-bold">{saveLabel}</button>
+        {onDelete && <button onClick={()=>{ onClose(); onDelete(); }} className="px-4 rounded-xl border-2 border-rust/30 text-rust font-bold flex items-center gap-1.5"><Icon name="trash" className="w-4 h-4"/>مسح</button>}
+      </div>}>
+      {extra}
+      {list.map(f=> f.type==='date'
+        ? <div key={f.key}><div className="text-sm font-bold text-ink/80 mb-1.5">{f.label}</div><DateInput value={form[f.key]} onChange={e=>setForm({...form,[f.key]:e.target.value})} invalid={bad[f.key]}/></div>
+        : <SheetField key={f.key} field={{...f, formLabel:f.label}} value={form[f.key]} invalid={bad[f.key]} onChange={v=>{ setForm({...form,[f.key]:v}); if(bad[f.key]) setBad({...bad,[f.key]:false}); }}/>)}
+    </Sheet>
+  );
+}
+
 /* ---------------------------------------------------------- PERSON ACCOUNT (generic) ---------------------------------------------------------- */
 function PersonAccount(props){
   const {title, icon, personLabel, entryLabel, paymentsLabel, entryColumns, extraColumns, calcEntryTotal, db, people, setPeople,
@@ -2671,11 +2726,10 @@ function ExpensesPage({db, setDb}){
     try{ setExpenses((await apiFetch('/api/expenses')).map(mapExpenseFromServer)); }catch(e){ setError(e.message); }
     setLoading(false);
   }
-  async function add(){
-    if(!(parseFloat(form.amount)>0)){ setBad(true); notify('اكتب المبلغ', {tone:'error'}); return; }
-    setBad(false);
-    try{ const x = await apiFetch('/api/expenses', {method:'POST', body:JSON.stringify(mapExpenseToServer(form))}); setExpenses([mapExpenseFromServer(x), ...expenses]); setForm({...blank(), date: form.date}); }
-    catch(e){ notify(e.message, {tone:'error'}); }
+  const [sheet,setSheet] = useState(null);
+  async function add(f){
+    try{ const x = await apiFetch('/api/expenses', {method:'POST', body:JSON.stringify(mapExpenseToServer(f))}); setExpenses(prev=>[mapExpenseFromServer(x), ...prev]); setForm({...blank(), date: f.date}); notify('اتضاف المصروف: '+fmtNum(x.amount)+' جنيه'); }
+    catch(e){ notify(e.message, {tone:'error'}); return false; }
   }
   async function update(id,draft){
     try{ const x = await apiFetch('/api/expenses/'+id, {method:'PUT', body:JSON.stringify(mapExpenseToServer(draft))}); setExpenses(expenses.map(e=>e.id===id?mapExpenseFromServer(x):e)); }
@@ -2707,24 +2761,26 @@ function ExpensesPage({db, setDb}){
       ]}/>
       {tab==='expenses' && (loading ? <LoadingBox/> : error ? <ErrorBox error={error} onRetry={load}/> :
         <div className="space-y-5">
-          <div className="grid grid-cols-2 gap-3 max-w-md">
-            <StatCard label="مصاريف النهارده" value={money(todayTotal)} tone="white"/>
-            <StatCard label="مصاريف الأسبوع" value={money(weekTotal)} tone="gold"/>
+          <div className="grid grid-cols-2 gap-2 md:gap-3">
+            <div className="bg-white rounded-2xl border border-leaf-line/30 p-3 md:p-4"><div className="text-xs text-ink/60 mb-1">مصاريف النهارده</div><div className="font-bold num text-lg">{money(todayTotal)}</div></div>
+            <div className="bg-white rounded-2xl border border-leaf-line/30 p-3 md:p-4"><div className="text-xs text-ink/60 mb-1">مصاريف الأسبوع ده</div><div className="font-bold num text-lg text-gold-dark">{money(weekTotal)}</div></div>
           </div>
-          <div className="bg-white rounded-2xl shadow-card border border-leaf-line/30 p-4">
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-              <div><label className="block text-xs text-ink/70 mb-1">التاريخ</label><DateInput value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></div>
-              <div><label className="block text-xs text-ink/70 mb-1">النوع</label><FieldInput field={{type:'select', label:'النوع', options:CATS}} value={form.category} onChange={v=>setForm({...form,category:v})}/></div>
-              {form.category==='أخرى' && <div><label className="block text-xs text-ink/70 mb-1">حدد النوع</label><FieldInput field={{type:'text',label:'النوع'}} value={form.customCategory} onChange={v=>setForm({...form,customCategory:v})}/></div>}
-              <div><label className="block text-xs text-ink/70 mb-1">وصف</label><FieldInput field={{type:'text',label:'وصف', placeholder:'مثال: سكاكين جديدة'}} value={form.name} onChange={v=>setForm({...form,name:v})}/></div>
-              <div><label className="block text-xs text-ink/70 mb-1">المبلغ <span className="text-rust">*</span></label><FieldInput field={{type:'number',label:'المبلغ'}} invalid={bad} value={form.amount} onChange={v=>{setForm({...form,amount:v}); setBad(false);}}/></div>
-            </div>
-            <button onClick={add} className="mt-3 bg-leaf-deep text-cream text-sm rounded-xl px-5 py-2.5 flex items-center gap-2 font-bold"><Icon name="plus" className="w-4 h-4"/>إضافة مصروف</button>
-          </div>
-          <div className="flex flex-wrap gap-2">{Object.entries(byCat).map(([c,v])=><span key={c} className="text-xs bg-leaf-pale text-leaf-deep px-3 py-1.5 rounded-full font-bold">{c}: {num(v)}</span>)}</div>
-          <div className="bg-white rounded-2xl shadow-card border border-leaf-line/30 ledger-lines md:overflow-x-auto">
-            <EditableTable columns={columns} rows={expenses.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))} onUpdate={update} onDelete={remove} emptyLabel="لسه مفيش مصاريف"/>
-          </div>
+          {Object.keys(byCat).length>0 && <div className="flex flex-wrap gap-2">{Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([c,v])=><span key={c} className="text-xs bg-white border border-leaf-line/40 px-3 py-1.5 rounded-full"><span className="text-ink/60">{c}: </span><b className="num text-leaf-deep">{num(v)}</b></span>)}</div>}
+          <button onClick={()=>setSheet({})} className="w-full sm:w-auto bg-leaf-deep hover:bg-leaf-mid text-cream rounded-2xl px-6 py-3.5 font-bold flex items-center justify-center gap-2 shadow-card"><Icon name="plus" className="w-5 h-5"/>مصروف جديد</button>
+          <RecordList items={expenses} onOpen={x=>setSheet({row:x})} empty="لسه مفيش مصاريف — دوس «مصروف جديد»"
+            weekTotal={items=>num(items.reduce((s,x)=>s+x.amount,0))}
+            toRow={x=>({ main: catLabel(x)+(x.name ? ' — '+x.name : ''), amount: num(x.amount) })}/>
+          {sheet && <RecordSheet title={sheet.row ? 'تعديل مصروف' : 'مصروف جديد'} initial={sheet.row ? {...sheet.row} : {...form}}
+            fields={[
+              {key:'date', label:'التاريخ', type:'date'},
+              {key:'category', label:'النوع', type:'select', options:CATS},
+              {key:'customCategory', label:'اسم النوع', type:'text', showIf:f=>f.category==='أخرى'},
+              {key:'name', label:'وصف', type:'text', optional:true, placeholder:'مثال: سكاكين جديدة'},
+              {key:'amount', label:'المبلغ', type:'number', required:true},
+            ]}
+            onSave={f=> sheet.row ? update(sheet.row.id, f) : add(f)}
+            onDelete={sheet.row ? ()=>remove(sheet.row.id) : null}
+            onClose={()=>setSheet(null)}/>}
         </div>
       )}
       {tab==='transport' && <TransportSection db={db} setDb={setDb}/>}
@@ -2741,10 +2797,10 @@ function TransportSection({db, setDb}){
   useEffect(()=>{ apiFetch('/api/factories').then(f=>setFactories(f.map(x=>x.name))).catch(()=>{}); }, []);
   const syncRoutes = next => { setRoutes(next); setDb(prev=>({...prev, routes: next})); };
   const locationOptions = Array.from(new Set(['النوالة', ...factories, ...routes.flatMap(r=>[r.from_location, r.to_location]), 'مكان آخر'].filter(Boolean)));
-  async function addRoute(){
-    if(!routeForm.from_location || !routeForm.to_location || !(parseFloat(routeForm.price)>=0) || routeForm.price===''){ notify('اكتب من وإلى والسعر', {tone:'error'}); return; }
-    try{ const r = await apiFetch('/api/transport-routes', {method:'POST', body:JSON.stringify({...routeForm, price: parseFloat(routeForm.price)||0})}); syncRoutes([...routes, r]); setRouteForm({from_location:'', to_location:'', price:''}); }
-    catch(e){ notify(e.message, {tone:'error'}); }
+  const [routeSheet,setRouteSheet] = useState(null); // null | {list:true} | {row?}
+  async function addRoute(f){
+    try{ const r = await apiFetch('/api/transport-routes', {method:'POST', body:JSON.stringify({...f, price: parseFloat(f.price)||0})}); syncRoutes([...routes, r]); }
+    catch(e){ notify(e.message, {tone:'error'}); return false; }
   }
   async function updateRoute(id, d){
     try{ const r = await apiFetch('/api/transport-routes/'+id, {method:'PUT', body:JSON.stringify({from_location:d.from_location, to_location:d.to_location, price: parseFloat(d.price)||0})}); syncRoutes(routes.map(x=>x.id===id?r:x)); notify('اتعدّل سعر المشوار — كل المشاوير دي اتحسبت بالسعر الجديد'); }
@@ -2767,19 +2823,36 @@ function TransportSection({db, setDb}){
   const remote = {...base, addEntry: (pid, f)=>base.addEntry(pid, withManual(f)), updateEntry: (id, d)=>base.updateEntry(id, withManual(d))};
   return (
     <div className="space-y-5">
-      <div className="bg-white rounded-2xl shadow-card border border-leaf-line/30 p-4">
-        <h3 className="font-bold text-sm text-leaf-deep mb-1">المشاوير الثابتة</h3>
-        <p className="text-xs text-ink/70 mb-3">لما تغيّر سعر مشوار هنا، كل المشاوير اللي ملهاش سعر خاص بتتحسب بالسعر الجديد (زي باقي الأسعار).</p>
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 mb-3">
-          <input value={routeForm.from_location} onChange={e=>setRouteForm({...routeForm,from_location:e.target.value})} placeholder="من" className="rounded-xl border border-leaf-line px-3 py-2.5 text-sm"/>
-          <input value={routeForm.to_location} onChange={e=>setRouteForm({...routeForm,to_location:e.target.value})} placeholder="إلى" className="rounded-xl border border-leaf-line px-3 py-2.5 text-sm"/>
-          <input type="number" inputMode="decimal" value={routeForm.price} onChange={e=>setRouteForm({...routeForm,price:e.target.value})} placeholder="السعر" className="rounded-xl border border-leaf-line px-3 py-2.5 text-sm num"/>
-          <button onClick={addRoute} className="bg-leaf-deep text-cream text-sm rounded-xl px-4 py-2.5 font-bold flex items-center justify-center gap-1"><Icon name="plus" className="w-4 h-4"/>إضافة مشوار</button>
-        </div>
-        <div className="rounded-xl border border-leaf-line/30 md:overflow-x-auto">
-          <EditableTable columns={[{key:'from_location',label:'من',type:'text'},{key:'to_location',label:'إلى',type:'text'},{key:'price',label:'السعر',type:'number', isTotal:true}]} rows={routes} onUpdate={updateRoute} onDelete={removeRoute} emptyLabel="لسه مفيش مشاوير ثابتة"/>
-        </div>
-      </div>
+      <button onClick={()=>setRouteSheet({list:true})} className="w-full bg-white rounded-2xl border border-leaf-line/40 px-4 py-3 flex items-center gap-3 text-right hover:border-leaf-mid">
+        <span className="w-10 h-10 rounded-xl bg-leaf-pale text-leaf-deep flex items-center justify-center shrink-0"><Icon name="truck" className="w-5 h-5"/></span>
+        <span className="flex-1 min-w-0"><span className="block font-bold text-sm">المشاوير الثابتة <span className="num text-ink/50">({routes.length})</span></span><span className="block text-xs text-ink/55 truncate">{routes.length ? routes.slice(0,3).map(r=>r.from_location+' ← '+r.to_location).join(' · ') : 'سعر ثابت لكل مشوار — دوس عشان تضيف'}</span></span>
+        <span className="text-ink/40">‹</span>
+      </button>
+      {routeSheet && routeSheet.list && (
+        <Sheet title="المشاوير الثابتة" onClose={()=>setRouteSheet(null)}
+          footer={<button onClick={()=>setRouteSheet({})} className="w-full bg-leaf-deep text-cream rounded-xl py-3 font-bold flex items-center justify-center gap-2"><Icon name="plus" className="w-4 h-4"/>مشوار ثابت جديد</button>}>
+          <p className="text-xs text-ink/65">لما تغيّر سعر مشوار هنا، كل المشاوير اللي ملهاش سعر خاص بتتحسب بالسعر الجديد.</p>
+          {routes.length===0 ? <p className="text-sm text-ink/55 text-center py-6">لسه مفيش مشاوير ثابتة</p> : (
+            <div className="rounded-xl border border-leaf-line/30 divide-y divide-leaf-line/15 overflow-hidden">
+              {routes.map(r=>(
+                <button key={r.id} onClick={()=>setRouteSheet({row:r})} className="w-full text-right px-3 py-3 flex items-center gap-3 hover:bg-cream/40">
+                  <span className="flex-1 min-w-0 font-bold text-sm truncate">{r.from_location} <span className="text-ink/40">←</span> {r.to_location}</span>
+                  <b className="num">{num(r.price)}</b>
+                </button>
+              ))}
+            </div>
+          )}
+        </Sheet>
+      )}
+      {routeSheet && !routeSheet.list && <RecordSheet title={routeSheet.row ? 'تعديل مشوار ثابت' : 'مشوار ثابت جديد'} initial={routeSheet.row ? {...routeSheet.row} : {from_location:'', to_location:'', price:''}}
+        fields={[
+          {key:'from_location', label:'من', type:'text', required:true, placeholder:'مثال: النوالة'},
+          {key:'to_location', label:'إلى', type:'text', required:true, placeholder:'مثال: مصنع الدلتا'},
+          {key:'price', label:'السعر', type:'number', required:true},
+        ]}
+        onSave={async f=>{ const ok = routeSheet.row ? await updateRoute(routeSheet.row.id, f) : await addRoute(f); setTimeout(()=>setRouteSheet({list:true}),0); return ok; }}
+        onDelete={routeSheet.row ? ()=>removeRoute(routeSheet.row.id) : null}
+        onClose={()=>setRouteSheet({list:true})}/>}
       <ConnectedPersonPage hideHeader personLabel="عربية" entryLabel="المشاوير" addLabel="مشوار جديد" entryColumns={entryColumns} calcEntryTotal={calcTransportEntry} remote={remote} db={db} weeklyGrouping/>
     </div>
   );
@@ -2816,10 +2889,15 @@ function PartnersSection(){
     if(!(await askConfirm(`حذف «${p.name}» من قايمة الشركاء؟`, {danger:true, confirmText:'احذف'}))) return;
     try{ await apiFetch('/api/partners-list/'+p.id, {method:'DELETE'}); setPartnersList(partnersList.filter(x=>x.id!==p.id)); }catch(e){ notify(e.message, {tone:'error'}); }
   }
-  async function add(){
-    if(!form.partnerId || !(parseFloat(form.amount)>0)){ notify('اختار الشريك واكتب المبلغ', {tone:'error'}); return; }
-    try{ const x = await apiFetch('/api/partner-transactions', {method:'POST', body:JSON.stringify(toServer(form))}); setPartners([fromServer(x), ...partners]); setForm({...blank(), date:form.date}); }
-    catch(e){ notify(e.message, {tone:'error'}); }
+  const [sheet,setSheet] = useState(null);
+  async function add(f){
+    if(!f.partnerId){ notify('اختار الشريك', {tone:'error'}); return false; }
+    try{ const x = await apiFetch('/api/partner-transactions', {method:'POST', body:JSON.stringify(toServer(f))}); setPartners(prev=>[fromServer(x), ...prev]); setForm({...blank(), date:f.date}); }
+    catch(e){ notify(e.message, {tone:'error'}); return false; }
+  }
+  async function addPartner(name){
+    try{ const p = await apiFetch('/api/partners-list', {method:'POST', body:JSON.stringify({name:name.trim(), share:0})}); setPartnersList(prev=>[...prev, p]); }
+    catch(e){ notify(e.message, {tone:'error'}); return false; }
   }
   async function update(id,draft){
     try{ const x = await apiFetch('/api/partner-transactions/'+id, {method:'PUT', body:JSON.stringify(toServer(draft))}); setPartners(partners.map(p=>p.id===id?fromServer(x):p)); }
@@ -2839,7 +2917,7 @@ function PartnersSection(){
     const txs = partners.filter(x=>x.partnerId===p.id).slice().sort((a,b)=>(a.date||'').localeCompare(b.date||''));
     const net = netOf(p.id);
     return `<div style="font-size:22px; font-weight:900; color:#25422C;">كشف حساب شريك</div>
-      <div style="font-size:16px; font-weight:700; color:#3D6144; margin-bottom:14px;">${escHtml(p.name)} — النسبة ${fmtNum(p.share||0)}%</div>
+      <div style="font-size:16px; font-weight:700; color:#3D6144; margin-bottom:14px;">${escHtml(p.name)}</div>
       <div style="background:${net>=0?'#19432B':'#C62828'}; color:#fff; border-radius:10px; padding:12px; text-align:center; margin-bottom:14px;"><div style="font-size:11px; opacity:.85;">صافي الإيداع والسحب</div><div style="font-weight:900; font-size:16px;">${num(net)}</div></div>
       ${pdfTable(['التاريخ','النوع','المبلغ','السبب'], txs.map(x=>[formatDateWithDay(x.date), x.type, num(x.amount), x.reason||'—']))}`;
   }
@@ -2850,43 +2928,41 @@ function PartnersSection(){
     {key:'amount', label:'المبلغ', type:'number', isTotal:true},
     {key:'reason', label:'السبب', type:'text'},
   ];
+  const partnerOpts = partnersList.map(p=>({value:p.id, label:p.name}));
   return (
     <div className="space-y-5">
-      <div className="bg-white rounded-2xl shadow-card border border-leaf-line/30 p-4">
-        <h3 className="font-bold text-sm text-leaf-deep mb-1">الشركاء ونسبة كل واحد من الربح</h3>
-        <p className="text-xs text-ink/70 mb-3">النسبة بتستخدم في «توزيع ربح الموسم» في الرئيسية.{shareSum && Math.abs(shareSum-100)>0.01 ? <b className="text-rust"> مجموع النسب {fmtNum(shareSum)}% مش 100%.</b> : null}</p>
-        <div className="flex gap-2 mb-3 flex-wrap">
-          <input value={newPartner} onChange={e=>setNewPartner(e.target.value)} placeholder="اسم شريك جديد" onKeyDown={e=>e.key==='Enter'&&addPartnerName()} className="rounded-xl border border-leaf-line px-3 py-2.5 text-sm w-48"/>
-          <button onClick={addPartnerName} className="bg-leaf-deep text-cream rounded-xl px-4 py-2.5 text-sm flex items-center gap-1 font-bold"><Icon name="plus" className="w-4 h-4"/>إضافة</button>
-        </div>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {partnersList.map(p=>(
-            <div key={p.id} className="border border-leaf-line/40 rounded-xl px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
-              <div className="font-bold text-sm">{p.name} <span className="text-xs text-ink/65 font-normal">صافي حركته: <span className="num">{num(netOf(p.id))}</span></span></div>
-              <div className="flex items-center gap-1">
-                <input type="number" inputMode="decimal" defaultValue={p.share||0} key={p.id+'-'+(p.share||0)} onBlur={e=>{ if(parseFloat(e.target.value)!==parseFloat(p.share||0)) setShare(p, e.target.value); }} className="w-16 rounded-lg border border-leaf-line px-2 py-1.5 text-sm num" aria-label={'نسبة '+p.name}/>
-                <span className="text-xs">%</span>
-                <button onClick={()=>downloadPdf(partnerStatementHtml(p), p.name+' - كشف حساب.pdf')} aria-label="كشف PDF" className="text-leaf-mid p-2"><Icon name="download" className="w-4 h-4"/></button>
-                <button onClick={()=>sharePdf(partnerStatementHtml(p), p.name+' - كشف حساب.pdf')} aria-label="واتساب" className="text-leaf-mid p-2"><Icon name="whatsapp" className="w-4 h-4"/></button>
-                <button onClick={()=>removePartnerName(p)} aria-label="حذف الشريك" className="text-rust/70 p-2"><Icon name="trash" className="w-4 h-4"/></button>
-              </div>
-            </div>
-          ))}
-        </div>
+      <div className="bg-white rounded-2xl border border-leaf-line/30 divide-y divide-leaf-line/15 overflow-hidden">
+        {partnersList.length===0 && <div className="p-8 text-center text-ink/60">لسه مفيش شركاء — دوس «إضافة شريك»</div>}
+        {partnersList.map(p=>{ const net = netOf(p.id); return (
+          <div key={p.id} className="flex items-center gap-3 px-4 py-3">
+            <span className="w-10 h-10 rounded-full bg-leaf-pale text-leaf-deep font-bold flex items-center justify-center shrink-0">{(p.name||'؟').trim()[0]}</span>
+            <span className="flex-1 min-w-0"><span className="block font-bold truncate">{p.name}</span><span className="block text-xs text-ink/55">صافي الإيداع والسحب: <b className={`num ${net<0?'text-rust':'text-leaf-deep'}`}>{num(net)}</b></span></span>
+            <button onClick={()=>downloadPdf(partnerStatementHtml(p), p.name+' - كشف حساب.pdf')} aria-label="كشف PDF" className="text-leaf-mid p-2"><Icon name="download" className="w-4 h-4"/></button>
+            <button onClick={()=>sharePdf(partnerStatementHtml(p), p.name+' - كشف حساب.pdf')} aria-label="واتساب" className="text-[#128C7E] p-2"><Icon name="whatsapp" className="w-4 h-4"/></button>
+            <button onClick={()=>removePartnerName(p)} aria-label="حذف الشريك" className="text-rust/70 p-2"><Icon name="trash" className="w-4 h-4"/></button>
+          </div>
+        ); })}
       </div>
-      <div className="bg-white rounded-2xl shadow-card border border-leaf-line/30 p-4">
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          <div><label className="block text-xs text-ink/70 mb-1">التاريخ</label><DateInput value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></div>
-          <div><label className="block text-xs text-ink/70 mb-1">الشريك</label><FieldInput field={{type:'select', label:'الشريك', options:partnersList.map(p=>({value:p.id,label:p.name}))}} value={form.partnerId} onChange={v=>setForm({...form,partnerId:v})}/></div>
-          <div><label className="block text-xs text-ink/70 mb-1">النوع</label><FieldInput field={{type:'select', label:'النوع', options:['سحب','إيداع']}} value={form.type} onChange={v=>setForm({...form,type:v})}/></div>
-          <div><label className="block text-xs text-ink/70 mb-1">المبلغ</label><FieldInput field={{type:'number', label:'المبلغ'}} value={form.amount} onChange={v=>setForm({...form,amount:v})}/></div>
-          <div><label className="block text-xs text-ink/70 mb-1">السبب</label><FieldInput field={{type:'text', label:'السبب'}} value={form.reason} onChange={v=>setForm({...form,reason:v})}/></div>
-        </div>
-        <button onClick={add} className="mt-3 bg-leaf-deep text-cream text-sm rounded-xl px-5 py-2.5 flex items-center gap-2 font-bold"><Icon name="plus" className="w-4 h-4"/>إضافة عملية</button>
+      <div className="grid grid-cols-2 gap-2 md:gap-3">
+        <button onClick={()=>partnersList.length ? setSheet({}) : notify('ضيف شريك الأول', {tone:'error'})} className="bg-leaf-deep hover:bg-leaf-mid text-cream rounded-2xl py-3.5 font-bold flex items-center justify-center gap-2 shadow-card"><Icon name="plus" className="w-5 h-5"/>إيداع أو سحب</button>
+        <button onClick={()=>setSheet({partner:true})} className="bg-white border-2 border-leaf-line/60 text-leaf-deep rounded-2xl py-3.5 font-bold flex items-center justify-center gap-2"><Icon name="users" className="w-5 h-5"/>إضافة شريك</button>
       </div>
-      <div className="bg-white rounded-2xl shadow-card border border-leaf-line/30 ledger-lines md:overflow-x-auto">
-        <EditableTable columns={columns} rows={partners.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))} onUpdate={update} onDelete={remove} emptyLabel="لسه مفيش عمليات"/>
-      </div>
+      <RecordList items={partners} onOpen={x=>setSheet({row:x})} empty="لسه مفيش إيداع أو سحب"
+        toRow={x=>({ main: nameOf(x.partnerId)+' — '+x.type, sub: x.reason, amount: (x.type==='إيداع'?'+':'−')+fmtNum(x.amount), cls: x.type==='إيداع'?'text-leaf-deep':'text-rust' })}/>
+      {sheet && sheet.partner && <RecordSheet title="إضافة شريك" initial={{name:''}} saveLabel="إضافة"
+        fields={[{key:'name', label:'اسم الشريك', type:'text', required:true}]}
+        onSave={f=>addPartner(f.name)} onClose={()=>setSheet(null)}/>}
+      {sheet && !sheet.partner && <RecordSheet title={sheet.row ? 'تعديل عملية' : 'إيداع أو سحب'} initial={sheet.row ? {...sheet.row} : {...form, partnerId: form.partnerId || (partnersList[0]||{}).id || ''}}
+        fields={[
+          {key:'date', label:'التاريخ', type:'date'},
+          {key:'partnerId', label:'الشريك', type:'select', options:partnerOpts},
+          {key:'type', label:'النوع', type:'select', options:['إيداع','سحب']},
+          {key:'amount', label:'المبلغ', type:'number', required:true},
+          {key:'reason', label:'السبب', type:'text', optional:true},
+        ]}
+        onSave={f=> sheet.row ? update(sheet.row.id, f) : add(f)}
+        onDelete={sheet.row ? ()=>remove(sheet.row.id) : null}
+        onClose={()=>setSheet(null)}/>}
     </div>
   );
 }
@@ -2902,11 +2978,12 @@ function DebtsPage(){
   const [error,setError]=useState('');
   useEffect(()=>{ load(); }, []);
   async function load(){ setLoading(true); setError(''); try{ setDebts((await apiFetch('/api/debts')).map(mapDebtFromServer)); }catch(e){ setError(e.message); } setLoading(false); }
-  async function add(){
-    if(!form.lender.trim() || !(parseFloat(form.amount)>0)){ notify('اكتب اسم الشخص والمبلغ', {tone:'error'}); return; }
-    try{ const x = await apiFetch('/api/debts', {method:'POST', body:JSON.stringify(mapDebtToServer(form))}); setDebts([mapDebtFromServer(x), ...debts]); setForm(blank()); }
-    catch(e){ notify(e.message, {tone:'error'}); }
+  const [sheet,setSheet] = useState(null);
+  async function add(f){
+    try{ const x = await apiFetch('/api/debts', {method:'POST', body:JSON.stringify(mapDebtToServer(f))}); setDebts(prev=>[mapDebtFromServer(x), ...prev]); }
+    catch(e){ notify(e.message, {tone:'error'}); return false; }
   }
+
   async function update(id,draft){
     try{ const x = await apiFetch('/api/debts/'+id, {method:'PUT', body:JSON.stringify(mapDebtToServer(draft))}); setDebts(debts.map(d=>d.id===id?mapDebtFromServer(x):d)); }
     catch(e){ notify(e.message, {tone:'error'}); }
@@ -2932,20 +3009,24 @@ function DebtsPage(){
       <VerseHeader text="﴿إِنَّ اللَّهَ يَأْمُرُكُمْ أَن تُؤَدُّوا الْأَمَانَاتِ إِلَى أَهْلِهَا﴾"/>
       <h1 className="hidden md:flex font-display text-3xl text-leaf-deep items-center gap-2"><Icon name="debt" className="w-7 h-7"/>المديونات</h1>
       <p className="text-ink/70 text-sm">فلوس استلفتها خلال الموسم. المديونات بتترحّل للموسم الجاي لحد ما تتسدد.</p>
-      <div className="max-w-xs"><StatCard label="الباقي عليك من المديونات" value={money(totalOutstanding)} icon="debt" tone={totalOutstanding>0?'rust':'white'}/></div>
-      <div className="bg-white rounded-2xl shadow-card border border-leaf-line/30 p-4">
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          <div><label className="block text-xs text-ink/70 mb-1">التاريخ</label><DateInput value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></div>
-          <div><label className="block text-xs text-ink/70 mb-1">اسم الشخص</label><FieldInput field={{type:'text',label:'اسم الشخص'}} value={form.lender} onChange={v=>setForm({...form,lender:v})}/></div>
-          <div><label className="block text-xs text-ink/70 mb-1">المبلغ</label><FieldInput field={{type:'number',label:'المبلغ'}} value={form.amount} onChange={v=>setForm({...form,amount:v})}/></div>
-          <div><label className="block text-xs text-ink/70 mb-1">المسدد لحد دلوقتي</label><FieldInput field={{type:'number',label:'المسدد'}} value={form.repaid} onChange={v=>setForm({...form,repaid:v})}/></div>
-          <div><label className="block text-xs text-ink/70 mb-1">السبب</label><FieldInput field={{type:'text',label:'السبب'}} value={form.reason} onChange={v=>setForm({...form,reason:v})}/></div>
-        </div>
-        <button onClick={add} className="mt-3 bg-leaf-deep text-cream text-sm rounded-xl px-5 py-2.5 flex items-center gap-2 font-bold"><Icon name="plus" className="w-4 h-4"/>إضافة</button>
+      <div className="grid grid-cols-2 gap-2 md:gap-3">
+        <div className="bg-white rounded-2xl border border-leaf-line/30 p-3 md:p-4"><div className="text-xs text-ink/60 mb-1">إجمالي المستلف</div><div className="font-bold num text-lg">{money(debts.reduce((s,x)=>s+x.amount,0))}</div></div>
+        <div className={`rounded-2xl p-3 md:p-4 ${totalOutstanding>0?'bg-rust text-white':'bg-white border border-leaf-line/30'}`}><div className="text-xs opacity-80 mb-1">الباقي عليك</div><div className="font-bold num text-lg">{money(totalOutstanding)}</div></div>
       </div>
-      <div className="bg-white rounded-2xl shadow-card border border-leaf-line/30 ledger-lines md:overflow-x-auto">
-        <EditableTable columns={columns} rows={debts} onUpdate={update} onDelete={remove} emptyLabel="لسه مفيش مديونيات"/>
-      </div>
+      <button onClick={()=>setSheet({})} className="w-full sm:w-auto bg-leaf-deep hover:bg-leaf-mid text-cream rounded-2xl px-6 py-3.5 font-bold flex items-center justify-center gap-2 shadow-card"><Icon name="plus" className="w-5 h-5"/>مديونية جديدة</button>
+      <RecordList items={debts} byWeek={false} onOpen={x=>setSheet({row:x})} empty="لسه مفيش مديونيات"
+        toRow={x=>{ const rem = x.amount - x.repaid; return { main: x.lender + (x.reason ? ' — '+x.reason : ''), sub: <>استلفت {fmtNum(x.amount)} · سددت {fmtNum(x.repaid)}</>, amount: rem>0.005 ? fmtNum(rem) : 'خالص', cls: rem>0.005 ? 'text-rust' : 'text-leaf-deep' }; }}/>
+      {sheet && <RecordSheet title={sheet.row ? 'تعديل مديونية' : 'مديونية جديدة'} initial={sheet.row ? {...sheet.row} : {date:todayStr(), lender:'', amount:'', repaid:'', reason:''}}
+        fields={[
+          {key:'date', label:'التاريخ', type:'date'},
+          {key:'lender', label:'استلفت من مين', type:'text', required:true},
+          {key:'amount', label:'المبلغ', type:'number', required:true},
+          {key:'repaid', label:'سددت منه لحد دلوقتي', type:'number', optional:true},
+          {key:'reason', label:'السبب', type:'text', optional:true},
+        ]}
+        onSave={f=> sheet.row ? update(sheet.row.id, f) : add(f)}
+        onDelete={sheet.row ? ()=>remove(sheet.row.id) : null}
+        onClose={()=>setSheet(null)}/>}
     </div>
   );
 }
@@ -3002,12 +3083,14 @@ function EquipmentPage(){
     catch(e){ notify(e.message, {tone:'error'}); }
   }
   const mapMove = m => ({id:m.id, factoryId:m.factory_id, date:m.move_date, direction:m.direction, qty: parseFloat(m.qty)||0, note:m.note||''});
-  async function addMovement(){
-    if(!selectedFactory || !(parseFloat(moveForm.qty)>0)){ notify('اكتب العدد', {tone:'error'}); return; }
+  const [eqSheet,setEqSheet] = useState(null); // {factory:id, list?|row?} | {other:true, row?}
+  async function addMovement(fArg){
+    const moveForm = fArg, selectedFactory = fArg.factoryId;
+    if(!selectedFactory || !(parseFloat(moveForm.qty)>0)){ notify('اكتب العدد', {tone:'error'}); return false; }
     try{
       const m = await apiFetch(`/api/equipment/${item.id}/factory-movements`, {method:'POST', body:JSON.stringify({factory_id: selectedFactory, move_date: moveForm.date, direction: moveForm.direction, qty: parseFloat(moveForm.qty)||0, note: moveForm.note||''})});
-      patchItemLocal(item.id, {factoryMovements:[...item.factoryMovements, mapMove(m)]}); setMoveForm({...moveForm, qty:'', note:''});
-    }catch(e){ notify(e.message, {tone:'error'}); }
+      patchItemLocal(item.id, {factoryMovements:[...item.factoryMovements, mapMove(m)]});
+    }catch(e){ notify(e.message, {tone:'error'}); return false; }
   }
   async function updateMovement(id, d){
     try{ const m = await apiFetch('/api/equipment-factory-movements/'+id, {method:'PUT', body:JSON.stringify({factory_id: d.factoryId, move_date: d.date, direction: d.direction, qty: parseFloat(d.qty)||0, note: d.note||''})}); patchItemLocal(item.id, {factoryMovements: item.factoryMovements.map(x=>x.id===id?mapMove(m):x)}); }
@@ -3030,8 +3113,8 @@ function EquipmentPage(){
   }
   const sakinaQtyOf = sid => { const s=(item?item.sakinaStock:[]).find(x=>x.sakinaId===sid); return s?s.qty:0; };
   const sakinaTotal = item ? sakinas.reduce((s,sk)=>s+sakinaQtyOf(sk.id),0) : 0;
-  async function addOther(){
-    if(!otherForm.location || !(parseFloat(otherForm.qty)>0)){ notify('اكتب المكان والعدد', {tone:'error'}); return; }
+  async function addOther(otherForm){
+    if(!otherForm.location || !(parseFloat(otherForm.qty)>0)){ notify('اكتب المكان والعدد', {tone:'error'}); return false; }
     try{ const o = await apiFetch(`/api/equipment/${item.id}/other`, {method:'POST', body:JSON.stringify({location:otherForm.location, qty: parseFloat(otherForm.qty)||0})}); patchItemLocal(item.id, {other:[...item.other, {id:o.id, location:o.location, qty: parseFloat(o.qty)||0}]}); setOtherForm({location:'', qty:''}); }
     catch(e){ notify(e.message, {tone:'error'}); }
   }
@@ -3137,45 +3220,43 @@ function EquipmentPage(){
 
           {/* المصانع */}
           <section className="bg-white rounded-3xl p-5 md:p-7">
-            <h3 className="font-bold text-ink">الحركة مع المصانع والتجار</h3>
+            <h3 className="font-bold text-ink">عند المصانع والتجار</h3>
             <p className="text-xs text-ink/60 mt-1 mb-4">دوس على مصنع عشان تسجل اللي وديته أو اللي رجع. العدة اللي بتطلع مع كارتة مبيعات بتتسجل هنا لوحدها.</p>
             {factories.length===0 ? <p className="text-sm text-ink/60 text-center py-4">سجّل مصنع في «المبيعات» وهيظهر هنا.</p> : (
-              <ul className="divide-y divide-leaf-line/20 border-y border-leaf-line/20">
-                {factories.map(f=>{ const bal = factoryBalance(f.id), open = selectedFactory===f.id; return (
-                  <li key={f.id}>
-                    <button onClick={()=>setSelectedFactory(open?null:f.id)} aria-expanded={open} className={`w-full flex items-center justify-between gap-3 px-2 py-3 text-right ${open?'bg-cream/70':'hover:bg-cream/40'}`}>
-                      <span className="font-bold text-sm">{f.name}</span>
-                      <span className="flex items-center gap-3">
-                        <span className={`text-sm num ${bal>0?'text-gold-dark font-bold':bal<0?'text-rust font-bold':'text-ink/45'}`}>{bal ? <>لينا عندهم {num(bal)}</> : 'مفيش'}</span>
-                        <span className="text-ink/40 text-xs">{open?'▲':'▼'}</span>
-                      </span>
-                    </button>
-                    {open && (
-                      <div className="px-2 pb-4 pt-2 bg-cream/30">
-                        <div className="grid grid-cols-2 md:grid-cols-[1fr_1fr_8rem_1fr_auto] gap-3 items-end mb-3">
-                          <div><label className="block text-xs text-ink/70 mb-1">التاريخ</label><DateInput value={moveForm.date} onChange={e=>setMoveForm({...moveForm,date:e.target.value})}/></div>
-                          <div><label className="block text-xs text-ink/70 mb-1">الاتجاه</label><FieldInput field={{type:'select', label:'الاتجاه', options:[{value:'out',label:'وديت لهم'},{value:'in',label:'رجع منهم'}]}} value={moveForm.direction} onChange={v=>setMoveForm({...moveForm,direction:v})}/></div>
-                          <div><label className="block text-xs text-ink/70 mb-1">العدد</label><FieldInput field={{type:'number', label:'العدد'}} value={moveForm.qty} onChange={v=>setMoveForm({...moveForm,qty:v})}/></div>
-                          <div><label className="block text-xs text-ink/70 mb-1">ملاحظة</label><FieldInput field={{type:'text', label:'ملاحظة'}} value={moveForm.note} onChange={v=>setMoveForm({...moveForm,note:v})}/></div>
-                          <button onClick={addMovement} className="col-span-2 md:col-span-1 bg-leaf-deep text-cream text-sm rounded-xl px-5 py-2.5 flex items-center justify-center gap-2 font-bold whitespace-nowrap"><Icon name="plus" className="w-4 h-4"/>سجّل</button>
-                        </div>
-                        <div className="ledger-lines rounded-lg border border-leaf-line/20 bg-white md:overflow-x-auto">
-                          <EditableTable columns={[
-                              {key:'date',label:'التاريخ',type:'date'},
-                              {key:'direction',label:'الاتجاه',type:'select', options:[{value:'out',label:'وديت لهم'},{value:'in',label:'رجع منهم'}]},
-                              {key:'qty',label:'العدد',type:'number', isTotal:true},
-                              {key:'note',label:'ملاحظة',type:'text'},
-                            ]}
-                            rows={item.factoryMovements.filter(m=>m.factoryId===f.id).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))}
-                            onUpdate={updateMovement} onDelete={removeMovement} emptyLabel="لسه مفيش حركة مع المصنع ده"/>
-                        </div>
-                      </div>
-                    )}
-                  </li>
+              <div className="rounded-2xl border border-leaf-line/30 divide-y divide-leaf-line/15 overflow-hidden">
+                {factories.map(f=>{ const bal = factoryBalance(f.id), n = item.factoryMovements.filter(m=>m.factoryId===f.id).length; return (
+                  <button key={f.id} onClick={()=>setEqSheet({factory:f.id, list:true})} className="w-full text-right px-4 py-3 flex items-center gap-3 hover:bg-cream/40">
+                    <span className="flex-1 min-w-0"><span className="block font-bold text-sm truncate">{f.name}</span><span className="block text-xs text-ink/55">{n} حركة</span></span>
+                    <span className={`text-sm num ${bal>0?'text-gold-dark font-bold':bal<0?'text-rust font-bold':'text-ink/45'}`}>{bal ? <>لينا عندهم {num(bal)}</> : 'مفيش'}</span>
+                    <span className="text-ink/40">‹</span>
+                  </button>
                 ); })}
-              </ul>
+              </div>
             )}
           </section>
+          {eqSheet && eqSheet.factory && eqSheet.list && (()=>{ const f = factories.find(x=>x.id===eqSheet.factory)||{}; const moves = item.factoryMovements.filter(m=>m.factoryId===f.id); return (
+            <Sheet title={item.type+' — '+f.name} onClose={()=>setEqSheet(null)}
+              footer={<button onClick={()=>setEqSheet({factory:f.id})} className="w-full bg-leaf-deep text-cream rounded-xl py-3 font-bold flex items-center justify-center gap-2"><Icon name="plus" className="w-4 h-4"/>حركة جديدة</button>}>
+              <div className="flex items-center justify-between bg-cream/60 rounded-xl px-4 py-3"><span className="text-sm text-ink/70">لينا عندهم</span><b className="num text-lg text-leaf-deep">{num(factoryBalance(f.id))}</b></div>
+              {moves.length===0 ? <p className="text-sm text-ink/55 text-center py-4">لسه مفيش حركة مع المصنع ده</p> : (
+                <div className="rounded-xl border border-leaf-line/30 divide-y divide-leaf-line/15 overflow-hidden">
+                  {moves.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(m=><RecordRow key={m.id} x={m} onOpen={x=>setEqSheet({factory:f.id, row:x})}
+                    r={{ main: m.direction==='out' ? 'وديت لهم' : 'رجع منهم', sub: m.note, amount: (m.direction==='out'?'+':'−')+fmtNum(m.qty), cls: m.direction==='out'?'text-gold-dark':'text-leaf-deep' }}/>)}
+                </div>
+              )}
+            </Sheet>
+          ); })()}
+          {eqSheet && eqSheet.factory && !eqSheet.list && <RecordSheet title={eqSheet.row ? 'تعديل حركة' : 'حركة جديدة — '+((factories.find(x=>x.id===eqSheet.factory)||{}).name||'')}
+            initial={eqSheet.row ? {...eqSheet.row} : {date:todayStr(), direction:'out', qty:'', note:'', factoryId: eqSheet.factory}}
+            fields={[
+              {key:'date', label:'التاريخ', type:'date'},
+              {key:'direction', label:'الحركة', type:'select', options:[{value:'out',label:'وديت لهم'},{value:'in',label:'رجع منهم'}]},
+              {key:'qty', label:'العدد', type:'number', required:true},
+              {key:'note', label:'ملاحظة', type:'text', optional:true},
+            ]}
+            onSave={async f=>{ const r = eqSheet.row ? await updateMovement(eqSheet.row.id, f) : await addMovement(f); return r; }}
+            onDelete={eqSheet.row ? ()=>removeMovement(eqSheet.row.id) : null}
+            onClose={()=>setEqSheet({factory:eqSheet.factory, list:true})}/>}
 
           <div className="grid lg:grid-cols-2 gap-5">
             {/* النوالات */}
@@ -3199,14 +3280,17 @@ function EquipmentPage(){
             <section className="bg-white rounded-3xl p-5 md:p-7">
               <h3 className="font-bold text-ink">أماكن تانية</h3>
               <p className="text-xs text-ink/60 mt-1 mb-4">مفقود، اتكسر، عند شخص...</p>
-              <div className="grid grid-cols-[1fr_6rem_auto] gap-2 mb-3">
-                <input value={otherForm.location} onChange={e=>setOtherForm({...otherForm,location:e.target.value})} placeholder="المكان أو السبب" className="min-w-0 rounded-xl border border-leaf-line px-3 py-2.5 text-sm"/>
-                <input type="number" inputMode="decimal" value={otherForm.qty} onChange={e=>setOtherForm({...otherForm,qty:e.target.value})} placeholder="العدد" className="min-w-0 rounded-xl border border-leaf-line px-3 py-2.5 text-sm num"/>
-                <button onClick={addOther} className="bg-leaf-deep text-cream text-sm rounded-xl px-3 py-2.5 flex items-center justify-center font-bold" aria-label="إضافة"><Icon name="plus" className="w-4 h-4"/></button>
-              </div>
-              <div className="ledger-lines rounded-lg border border-leaf-line/20 md:overflow-x-auto">
-                <EditableTable columns={[{key:'location',label:'المكان',type:'text'},{key:'qty',label:'العدد',type:'number', isTotal:true}]} rows={item.other} onUpdate={updateOther} onDelete={removeOther} emptyLabel="مفيش"/>
-              </div>
+              <button onClick={()=>setEqSheet({other:true})} className="w-full mb-3 bg-leaf-deep hover:bg-leaf-mid text-cream rounded-xl py-2.5 text-sm font-bold flex items-center justify-center gap-1.5"><Icon name="plus" className="w-4 h-4"/>إضافة</button>
+              {item.other.length===0 ? <p className="text-sm text-ink/55 text-center py-3">مفيش</p> : (
+                <div className="rounded-xl border border-leaf-line/30 divide-y divide-leaf-line/15 overflow-hidden">
+                  {item.other.map(o=><RecordRow key={o.id} x={o} onOpen={x=>setEqSheet({other:true, row:x})} r={{ main:o.location, amount: num(o.qty) }}/>)}
+                </div>
+              )}
+              {eqSheet && eqSheet.other && <RecordSheet title={eqSheet.row ? 'تعديل' : 'مكان تاني — '+item.type} initial={eqSheet.row ? {...eqSheet.row} : {location:'', qty:''}}
+                fields={[{key:'location', label:'المكان أو السبب', type:'text', required:true, placeholder:'مثال: مفقود، اتكسر، عند فلان'}, {key:'qty', label:'العدد', type:'number', required:true}]}
+                onSave={f=> eqSheet.row ? updateOther(eqSheet.row.id, f) : addOther(f)}
+                onDelete={eqSheet.row ? ()=>removeOther(eqSheet.row.id) : null}
+                onClose={()=>setEqSheet(null)}/>}
             </section>
           </div>
         </div>
@@ -3276,8 +3360,23 @@ function SakinaSeasonPricing({ db, setDb, card, inp }){
   );
 }
 
+// مجموعة أسعار مطوية: العنوان وملخص سطر واحد، وتتفتح لما تدوس
+function PriceGroup({ id, title, summary, open, setOpen, card, children }){
+  const on = open===id;
+  return (
+    <div className={card}>
+      <button type="button" onClick={()=>setOpen(on?null:id)} aria-expanded={on} className="w-full flex items-center justify-between gap-3 text-right">
+        <span className="min-w-0"><span className="block font-bold text-leaf-deep">{title}</span>{summary ? <span className="block text-xs text-ink/55 mt-0.5 truncate">{summary}</span> : null}</span>
+        <span className={`w-8 h-8 rounded-full bg-cream flex items-center justify-center text-leaf-deep shrink-0 transition ${on?'rotate-180':''}`}>▾</span>
+      </button>
+      {on && <div className="mt-4">{children}</div>}
+    </div>
+  );
+}
+
 function PricingPage({db,setDb}){
   const [mode,setMode] = useState('weekly');
+  const [openGroup,setOpenGroup] = useState(null);
   const todayS = todayStr();
   const [dayDate,setDayDate] = useState(todayS);
   const [weekStart,setWeekStart] = useState(getWeekStart(todayS));
@@ -3386,26 +3485,25 @@ function PricingPage({db,setDb}){
         )}
       </div>
 
-      <div className={card}>
-        <h3 className="font-bold text-leaf-deep mb-3">الجلابة</h3>
+      <PriceGroup id="jalaba" title="الجلابة" summary={'سعر الكوز: '+(toNum(draft.jalabPerKuz)!==null ? fmtNum(draft.jalabPerKuz) : '—')} open={openGroup} setOpen={setOpenGroup} card={card}>
         <div className="grid grid-cols-2 gap-3 max-w-md">
           <label><span className="block text-xs text-ink/70 mb-1">سعر الكوز</span><input type="number" inputMode="decimal" value={draft.jalabPerKuz} onChange={e=>set(['jalabPerKuz'], e.target.value)} className={inp}/></label>
         </div>
-      </div>
+      </PriceGroup>
 
-      <SakinaSeasonPricing db={db} setDb={setDb} card={card} inp={inp}/>
+      <PriceGroup id="niswan" title="النوالات (سعر ثابت للموسم)" summary={(x => x.source==='season' ? 'متثبت للموسم كله' : x.source==='week' ? 'لسه مش متثبت — ماشي بأسعار آخر أسبوع' : 'لسه متحددش')(sakinaSeasonNiswan(db))} open={openGroup} setOpen={setOpenGroup} card={card}>
+        <SakinaSeasonPricing db={db} setDb={setDb} card="" inp={inp}/>
+      </PriceGroup>
 
-      <div className={card}>
-        <h3 className="font-bold text-leaf-deep mb-3">التخريط (السعر لكل برميل)</h3>
+      <PriceGroup id="takhrit" title="التخريط (لكل برميل)" summary={Object.entries(draft.takhrit||{}).filter(([,v])=>toNum(v)!==null).map(([k,v])=>k+' '+fmtNum(v)).join(' · ') || 'لسه مفيش أسعار'} open={openGroup} setOpen={setOpenGroup} card={card}>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {['قطع','قرص','شرايح','حدوة'].map(type=>(
             <label key={type}><span className="block text-xs text-ink/70 mb-1">{type}</span><input type="number" inputMode="decimal" value={draft.takhrit[type] ?? ''} onChange={e=>set(['takhrit',type], e.target.value)} className={inp}/></label>
           ))}
         </div>
-      </div>
+      </PriceGroup>
 
-      <div className={card}>
-        <h3 className="font-bold text-leaf-deep mb-3">المبيعات</h3>
+      <PriceGroup id="sales" title="المبيعات" summary={(o => { const n = Object.values(o||{}).filter(v=>toNum(v)!==null).length; return n ? n+' سعر متسجل' : 'لسه مفيش أسعار'; })(draft.sales)} open={openGroup} setOpen={setOpenGroup} card={card}>
         {[['درجة أولى (بالكيلو)', ' (أولى)'], ['درجة ثانية (بالكيلو)', ' (ثانية)']].map(([title, suf])=>(
           <div key={suf} className="mb-3">
             <div className="text-xs font-bold text-ink/70 mb-2">{title}</div>
@@ -3417,10 +3515,9 @@ function PricingPage({db,setDb}){
           </div>
         ))}
         <label className="block max-w-[180px]"><span className="block text-xs font-bold text-ink/70 mb-1">الخرشوف الأخضر (بالكوز)</span><input type="number" inputMode="decimal" value={draft.sales['أخضر'] ?? ''} onChange={e=>set(['sales','أخضر'], e.target.value)} className={inp}/></label>
-      </div>
+      </PriceGroup>
 
-      <div className={card}>
-        <h3 className="font-bold text-leaf-deep mb-1">المشتريات (الرصيف)</h3>
+      <PriceGroup id="purchases" title="المشتريات (الرصيف)" summary={(o => { const n = Object.values(o||{}).filter(v=>toNum(v)!==null).length; return n ? n+' سعر متسجل' : 'لسه مفيش أسعار'; })(draft.purchases)} open={openGroup} setOpen={setOpenGroup} card={card}>
         <p className="text-xs text-ink/60 mb-3">بيتطبق على كل البائعين، إلا لو للبائع «تسعير خاص» أو السعر مكتوب في الكارتة.</p>
         <div className="mb-3">
           <div className="text-xs font-bold text-ink/70 mb-2">أخضر (بالكوز)</div>
@@ -3440,12 +3537,11 @@ function PricingPage({db,setDb}){
             </div>
           </div>
         ))}
-      </div>
+      </PriceGroup>
 
-      <div className={card}>
-        <h3 className="font-bold text-leaf-deep mb-3">أنفار النوالة</h3>
+      <PriceGroup id="workers" title="أنفار النوالة" summary={'اليومية: '+(toNum(draft.workerDailyWage)!==null ? fmtNum(draft.workerDailyWage) : '—')} open={openGroup} setOpen={setOpenGroup} card={card}>
         <label className="block max-w-[180px]"><span className="block text-xs text-ink/70 mb-1">اليومية</span><input type="number" inputMode="decimal" value={draft.workerDailyWage} onChange={e=>set(['workerDailyWage'], e.target.value)} className={inp}/></label>
-      </div>
+      </PriceGroup>
 
       <div className="sticky bottom-[72px] md:bottom-3 z-10 -mx-1 px-1 py-2 bg-cream/90 backdrop-blur rounded-2xl">
         <button onClick={save} className="bg-leaf-deep text-cream rounded-2xl px-8 py-3.5 font-black flex items-center justify-center gap-3 w-full sm:w-auto shadow-card-hover text-base md:text-lg">
