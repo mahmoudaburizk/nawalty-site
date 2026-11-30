@@ -555,11 +555,11 @@ function buildDemoData(){
   const weeklyPays = (earnedPerWeek, ratio, note) => weeks.map((ws,i)=> i < W-1 ? pay(lastDay(ws), Math.round(earnedPerWeek*ratio/50)*50, note) : null).filter(Boolean);
 
   const jalabaDefs = [
-    ['الحاج سيد عبد العال','كوز',0.55,[300,1200]], ['محمد أبو زيد','كوز',0.45,[200,900]], ['عم رمضان','طن',0.35,[2,6]],
-    ['حسين الشرقاوي','كوز',0.4,[400,1500]], ['جمال عبد الحميد','كوز',0.3,[150,600]], ['أولاد عم صبري','طن',0.25,[3,8]],
+    ['الحاج سيد عبد العال','كوز',0.55,[300,1200]], ['محمد أبو زيد','كوز',0.45,[200,900]], ['عم رمضان','كوز',0.35,[250,1000]],
+    ['حسين الشرقاوي','كوز',0.4,[400,1500]], ['جمال عبد الحميد','كوز',0.3,[150,600]], ['أولاد عم صبري','كوز',0.25,[300,1100]],
   ];
   const jalaba = jalabaDefs.map(([name, unit, freq, [lo,hi]], j)=>{
-    const entries = allDays.filter(()=>rnd()<freq).map(d=>({ id:id('e'), entry_date:d, unit, kuz: unit==='طن' ? between(lo,hi) : between(lo,hi,50), item_type: pick(['بلدي','بلدي','فرنساوي','غير ذلك']), price:null }));
+    const entries = allDays.filter(()=>rnd()<freq).map(d=>({ id:id('e'), entry_date:d, unit, kuz: unit==='طن' ? between(lo,hi) : between(lo,hi,50), item_type: pick(['فرنساوي','فرنساوي','بلدي','غير ذلك']), price:null }));
     const avg = unit==='طن' ? 950*(lo+hi)/2*freq*7 : 3*(lo+hi)/2*freq*7;
     const weeklyPrices = j===0 ? [{weekStart: weeks[2], prices:{'بلدي':3.5,'عام':3.25}, discount:0}] : [];
     return { id:id('j'), name, opening_balance: j===3 ? 1500 : 0, weeklyPrices, entries, payments: weeklyPays(avg, 0.85, 'حساب الأسبوع') };
@@ -992,6 +992,7 @@ function mapEntryToServer(form, fields){
   const o = { entry_date: form.date };
   fields.forEach(f=>{
     let v = form[f.local];
+    if(v===undefined && f.def!==undefined) v = f.def;
     if(f.type==='bool') v = !!v;
     else if(f.type==='number') v = (v===''||v===null||v===undefined) ? null : parseFloat(v);
     o[f.server] = v;
@@ -1671,7 +1672,6 @@ function ErrorBox({error, onRetry}){
 const PERSON_PRICE_GROUPS = {
   jalab: [
     { unit: 'بالكوز', items: ['فرنساوي', 'بلدي', 'غير ذلك', 'عام'] },
-    { unit: 'بالطن', items: ['طن'] },
   ],
   factory: [
     { unit: 'بالكيلو — درجة أولى', items: ['قطع (أولى)', 'كاسات (أولى)', 'قرص (أولى)', 'حشو (أولى)', 'شرايح (أولى)', 'حدوة (أولى)'] },
@@ -2314,8 +2314,7 @@ const priceTag = (text, cls) => <span className={`text-xs font-bold px-1.5 py-0.
 function JalabaPage({db}){
   const entryColumns = [
     {key:'kuz', label:'الكمية', type:'number', required:true, render:row=>row.kuz===''||row.kuz==null?'—':num(row.kuz)+' '+(row.unit==='طن'?'طن':'كوز')},
-    {key:'unit', label:'الوحدة', type:'select', options:['كوز','طن']},
-    {key:'itemType', label:'نوع الخرشوف', type:'select', options:['بلدي','فرنساوي','غير ذلك']},
+    {key:'itemType', label:'نوع الخرشوف', type:'select', options:['فرنساوي','بلدي','غير ذلك']},
     {key:'price', label:'السعر', formLabel:'سعر خاص (اختياري)', placeholder:'فاضي = سعر الأسبوع', type:'number', optional:true,
       render:(row, person)=>{
         const q = parseFloat(row.kuz)||0; const t = calcJalabEntry(row, getPriceSetForDate(db,row.date), person);
@@ -3241,7 +3240,6 @@ function PricingPage({db,setDb}){
         <h3 className="font-bold text-leaf-deep mb-3">الجلابة</h3>
         <div className="grid grid-cols-2 gap-3 max-w-md">
           <label><span className="block text-xs text-ink/70 mb-1">سعر الكوز</span><input type="number" inputMode="decimal" value={draft.jalabPerKuz} onChange={e=>set(['jalabPerKuz'], e.target.value)} className={inp}/></label>
-          <label><span className="block text-xs text-ink/70 mb-1">سعر الطن</span><input type="number" inputMode="decimal" value={draft.jalabPerTon} onChange={e=>set(['jalabPerTon'], e.target.value)} className={inp}/></label>
         </div>
       </div>
 

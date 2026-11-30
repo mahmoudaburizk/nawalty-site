@@ -132,3 +132,9 @@ test('النوالات: الشغل والسلف أسبوع بأسبوع مع ا�
   assert.equal(w.length, 2);
   assert.deepEqual([w[0].pieces, w[0].paid, w[1].piecesTotal, w[1].paidTotal], [800, 200, 1800, 300]);
 });
+
+test('الجلابة: العملية من غير وحدة بتتسجل بالكوز', () => {
+  const o = C.mapEntryToServer({ date:'2026-11-30', kuz:'500', itemType:'فرنساوي', price:'' }, C.SECTION_FIELDS.jalaba);
+  assert.equal(o.unit, 'كوز');
+  assert.equal(o.kuz, 500);
+});
