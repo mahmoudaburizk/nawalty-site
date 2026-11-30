@@ -1883,11 +1883,11 @@ function SakinaWeekTable({ person, db }){
   if(!weeks.length) return <p className="text-sm text-ink/60 py-3 text-center">لسه مفيش شغل متسجل.</p>;
   return (
     <div className="space-y-3">
-      <p className="text-xs text-ink/65 bg-cream/60 rounded-xl px-3 py-2">الحساب بيتعمل آخر الموسم بسعر ثابت لكل الأسابيع{sn.source==='week' ? ' (دلوقتي ماخوذ من آخر أسبوع متسعّر — ثبّته من «التسعير»)' : sn.source==='none' ? ' — لسه متحددش، حطه من «التسعير»' : ''}. الجدول ده بيوريك الشغل والسلف بس.</p>
+      <p className="text-xs text-ink/65 bg-cream/60 rounded-xl px-3 py-2">الحساب بيتعمل آخر الموسم بسعر ثابت لكل الأسابيع{sn.source==='week' ? ' (دلوقتي ماخوذ من آخر أسبوع متسعّر — ثبّته من «التسعير»)' : sn.source==='none' ? ' — لسه متحددش، حطه من «التسعير»' : ''}. الجدول ده بيوريك الشغل والواصل بس.</p>
       <div className="overflow-x-auto rounded-xl border border-leaf-line/20">
         <table className="w-full text-sm">
           <thead><tr className="bg-cream/80 text-leaf-deep text-xs font-bold">
-            <th className="text-right py-2 px-3">الأسبوع</th><th className="text-right py-2 px-3">اتقشّر</th><th className="text-right py-2 px-3">اتصرف (سلف)</th><th className="text-right py-2 px-3">إجمالي القطع</th><th className="text-right py-2 px-3">إجمالي اللي اتصرف</th>
+            <th className="text-right py-2 px-3">الأسبوع</th><th className="text-right py-2 px-3">اتقشّر</th><th className="text-right py-2 px-3">الواصل</th><th className="text-right py-2 px-3">إجمالي القطع</th><th className="text-right py-2 px-3">إجمالي الواصل</th>
           </tr></thead>
           <tbody>
             {weeks.slice().reverse().map(w=>(
@@ -2103,9 +2103,9 @@ function PersonAccount(props){
 
               <div className={`grid ${t.opening?'grid-cols-2':'grid-cols-3'} sm:grid-cols-4 gap-2 md:gap-3`}>
                 {t.opening ? <div className="bg-white rounded-xl border border-leaf-line/30 p-3 text-center"><div className="text-xs text-ink/65 mb-1">رصيد أول الموسم</div><div className="font-bold num">{num(t.opening)}</div></div> : null}
-                <div className="bg-white rounded-xl border border-leaf-line/30 p-3 text-center"><div className="text-xs text-ink/65 mb-1">{personType==='sakina_worker' ? 'حساب الموسم' : earnedLabel}</div><div className="font-bold num">{num(t.earned)}</div></div>
-                <div className="bg-white rounded-xl border border-leaf-line/30 p-3 text-center"><div className="text-xs text-ink/65 mb-1">{personType==='sakina_worker' ? 'اتصرف (سلف)' : paidLabel}</div><div className="font-bold num text-gold-dark">{num(t.paid)}</div></div>
-                <div className={`rounded-xl p-3 text-center text-white ${t.opening?'':'col-span-1'} ${b.tone==='rust'?'bg-rust':b.tone==='gold'?'bg-gold':'bg-leaf-deep'}`}><div className="text-xs opacity-90 mb-1">{b.text}</div><div className="font-bold num text-lg">{num(b.amount)}</div></div>
+                <div className="bg-white rounded-xl border border-leaf-line/30 p-3 text-center"><div className="text-xs text-ink/65 mb-1">{personType==='sakina_worker' ? 'المستحقات' : earnedLabel}</div><div className="font-bold num">{num(t.earned)}</div></div>
+                <div className="bg-white rounded-xl border border-leaf-line/30 p-3 text-center"><div className="text-xs text-ink/65 mb-1">{personType==='sakina_worker' ? 'الواصل' : paidLabel}</div><div className="font-bold num text-gold-dark">{num(t.paid)}</div></div>
+                <div className={`rounded-xl p-3 text-center text-white ${t.opening?'':'col-span-1'} ${b.tone==='rust'?'bg-rust':b.tone==='gold'?'bg-gold':'bg-leaf-deep'}`}><div className="text-xs opacity-90 mb-1">{personType==='sakina_worker' ? (b.amount===0 ? 'خالص' : t.remaining>0 ? 'الباقي' : 'واصلها زيادة') : b.text}</div><div className="font-bold num text-lg">{num(b.amount)}</div></div>
               </div>
 
               {t.missing > 0 && (
