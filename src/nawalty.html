@@ -797,8 +797,16 @@ function withPriceDefaults(p){
 }
 // الأولوية: تسعير اليوم ← تسعير الأسبوع ← آخر أسبوع متسعّر قبله ← الموسمي ← مفيش سعر
 // الأسعار بتتحسب وقت العرض، فأي تعديل في تسعيرة بيعدّل الكشوف القديمة والربح وكل الأقسام
+// النوالات بتتحاسب آخر الموسم بسعر واحد ثابت لكل الأسابيع:
+// سعر النوالات الموسمي، وإلا آخر أسبوع متسجل فيه أسعار نوالات
+function hasNiswanPrices(n){ return !!n && Object.values(n).some(v=>v && (toNum(v.withPeel)!==null || toNum(v.withoutPeel)!==null)); }
+function sakinaSeasonNiswan(db){
+  if(db.seasonPrices && hasNiswanPrices(db.seasonPrices.niswan)) return { niswan: db.seasonPrices.niswan, source: 'season' };
+  const w = (db.priceWeeks||[]).filter(p=>hasNiswanPrices(p.niswan)).sort((a,b)=>b.weekStart.localeCompare(a.weekStart))[0];
+  return w ? { niswan: w.niswan, source: 'week', from: w.weekStart } : { niswan: null, source: 'none' };
+}
 function getPriceSetForDate(db, dateStr){
-  const extras = { __routes: db.routes || [] };
+  const extras = { __routes: db.routes || [], __niswan: sakinaSeasonNiswan(db).niswan || {} };
   const dayMatch = (db.priceDays||[]).find(p=>p.day===dateStr);
   if(dayMatch) return {...dayMatch, ...extras, __source:'day', __from: dateStr};
   const ws = getWeekStart(dateStr);
@@ -845,7 +853,17 @@ function calcJalabEntry(e, ps, person){
   return qty * (toNum(byTon ? ps.jalabPerTon : ps.jalabPerKuz) || 0);
 }
 function calcSakinaEntry(e, ps){
-  return (parseFloat(e.pieces)||0)/1000 * (toNum(((ps.niswan||{})[e.itemType]||{})[e.tookPeel?'withPeel':'withoutPeel']) || 0);
+  const niswan = ps.__niswan !== undefined ? ps.__niswan : (ps.niswan||{});
+  return (parseFloat(e.pieces)||0)/1000 * (toNum((niswan[e.itemType]||{})[e.tookPeel?'withPeel':'withoutPeel']) || 0);
+}
+// الإنتاج والدفعات أسبوع بأسبوع للعاملة (من غير فلوس — الحساب آخر الموسم)
+function sakinaWeeks(p){
+  const weeks = {};
+  const add = ws => (weeks[ws] = weeks[ws] || { weekStart: ws, pieces: 0, paid: 0 });
+  (p.entries||[]).forEach(e=>{ if(e.date) add(getWeekStart(e.date)).pieces += parseFloat(e.pieces)||0; });
+  (p.payments||[]).forEach(x=>{ if(x.date) add(getWeekStart(x.date)).paid += parseFloat(x.amount)||0; });
+  let pieces = 0, paid = 0;
+  return Object.values(weeks).sort((a,b)=>a.weekStart.localeCompare(b.weekStart)).map(w=>{ pieces += w.pieces; paid += w.paid; return {...w, piecesTotal: pieces, paidTotal: paid}; });
 }
 function calcTakhritEntry(e, ps){
   const manual = toNum(e.price);
@@ -1400,8 +1418,8 @@ function Topbar({title, setMobileOpen, setPage}){
 function VerseHeader({text}){
   if(!text) return null;
   return (
-    <div className="mb-3 md:mb-4 md:rounded-full md:bg-white/50 md:px-6 py-1 md:py-2.5 text-center md:border md:border-white/80">
-      <p className="font-quran text-base md:text-xl text-leaf-deep/75 md:text-leaf-deep/90 leading-loose">{text}</p>
+    <div className="mb-4 md:mb-6 md:rounded-full md:bg-white/50 md:px-8 py-2 md:py-4 text-center md:border md:border-white/80">
+      <p className="font-quran text-xl sm:text-2xl md:text-3xl text-leaf-deep leading-loose" style={{textWrap:"balance"}}>{text}</p>
     </div>
   );
 }
@@ -1859,6 +1877,35 @@ function WeekSummaryTable({ weeks, direction, earnedLabel, paidLabel }){
   );
 }
 
+function SakinaWeekTable({ person, db }){
+  const weeks = sakinaWeeks(person);
+  const sn = sakinaSeasonNiswan(db);
+  if(!weeks.length) return <p className="text-sm text-ink/60 py-3 text-center">لسه مفيش شغل متسجل.</p>;
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-ink/65 bg-cream/60 rounded-xl px-3 py-2">الحساب بيتعمل آخر الموسم بسعر ثابت لكل الأسابيع{sn.source==='week' ? ' (دلوقتي ماخوذ من آخر أسبوع متسعّر — ثبّته من «التسعير»)' : sn.source==='none' ? ' — لسه متحددش، حطه من «التسعير»' : ''}. الجدول ده بيوريك الشغل والسلف بس.</p>
+      <div className="overflow-x-auto rounded-xl border border-leaf-line/20">
+        <table className="w-full text-sm">
+          <thead><tr className="bg-cream/80 text-leaf-deep text-xs font-bold">
+            <th className="text-right py-2 px-3">الأسبوع</th><th className="text-right py-2 px-3">اتقشّر</th><th className="text-right py-2 px-3">اتصرف (سلف)</th><th className="text-right py-2 px-3">إجمالي القطع</th><th className="text-right py-2 px-3">إجمالي اللي اتصرف</th>
+          </tr></thead>
+          <tbody>
+            {weeks.slice().reverse().map(w=>(
+              <tr key={w.weekStart} className="border-t border-leaf-line/10">
+                <td className="py-2 px-3 font-bold whitespace-nowrap">{getWeekRangeLabel(w.weekStart)}</td>
+                <td className="py-2 px-3 num">{w.pieces ? num(w.pieces) : '—'}</td>
+                <td className="py-2 px-3 num text-gold-dark">{w.paid ? num(w.paid) : '—'}</td>
+                <td className="py-2 px-3 num">{num(w.piecesTotal)}</td>
+                <td className="py-2 px-3 num">{num(w.paidTotal)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 /* ---------------------------------------------------------- PERSON ACCOUNT (generic) ---------------------------------------------------------- */
 function PersonAccount(props){
   const {title, icon, personLabel, entryLabel, paymentsLabel, entryColumns, extraColumns, calcEntryTotal, db, people, setPeople,
@@ -2056,8 +2103,8 @@ function PersonAccount(props){
 
               <div className={`grid ${t.opening?'grid-cols-2':'grid-cols-3'} sm:grid-cols-4 gap-2 md:gap-3`}>
                 {t.opening ? <div className="bg-white rounded-xl border border-leaf-line/30 p-3 text-center"><div className="text-xs text-ink/65 mb-1">رصيد أول الموسم</div><div className="font-bold num">{num(t.opening)}</div></div> : null}
-                <div className="bg-white rounded-xl border border-leaf-line/30 p-3 text-center"><div className="text-xs text-ink/65 mb-1">{earnedLabel}</div><div className="font-bold num">{num(t.earned)}</div></div>
-                <div className="bg-white rounded-xl border border-leaf-line/30 p-3 text-center"><div className="text-xs text-ink/65 mb-1">{paidLabel}</div><div className="font-bold num text-gold-dark">{num(t.paid)}</div></div>
+                <div className="bg-white rounded-xl border border-leaf-line/30 p-3 text-center"><div className="text-xs text-ink/65 mb-1">{personType==='sakina_worker' ? 'حساب الموسم' : earnedLabel}</div><div className="font-bold num">{num(t.earned)}</div></div>
+                <div className="bg-white rounded-xl border border-leaf-line/30 p-3 text-center"><div className="text-xs text-ink/65 mb-1">{personType==='sakina_worker' ? 'اتصرف (سلف)' : paidLabel}</div><div className="font-bold num text-gold-dark">{num(t.paid)}</div></div>
                 <div className={`rounded-xl p-3 text-center text-white ${t.opening?'':'col-span-1'} ${b.tone==='rust'?'bg-rust':b.tone==='gold'?'bg-gold':'bg-leaf-deep'}`}><div className="text-xs opacity-90 mb-1">{b.text}</div><div className="font-bold num text-lg">{num(b.amount)}</div></div>
               </div>
 
@@ -2183,9 +2230,9 @@ function PersonAccount(props){
 
               <div className="bg-white rounded-2xl shadow-card border border-leaf-line/30 p-4">
                 <button onClick={()=>setShowWeeks(v=>!v)} className="w-full flex items-center justify-between font-bold text-sm text-leaf-deep" aria-expanded={showWeeks}>
-                  <span>حساب الأسابيع (رصيد تراكمي)</span><span className="text-xs text-ink/60">{showWeeks?'إخفاء':'عرض'}</span>
+                  <span>{personType==='sakina_worker' ? 'الشغل والسلف أسبوع بأسبوع' : 'حساب الأسابيع (رصيد تراكمي)'}</span><span className="text-xs text-ink/60">{showWeeks?'إخفاء':'عرض'}</span>
                 </button>
-                {showWeeks && <div className="mt-3"><WeekSummaryTable weeks={weeks} direction={direction} earnedLabel={earnedLabel} paidLabel={paidLabel}/></div>}
+                {showWeeks && <div className="mt-3">{personType==='sakina_worker' ? <SakinaWeekTable person={person} db={db}/> : <WeekSummaryTable weeks={weeks} direction={direction} earnedLabel={earnedLabel} paidLabel={paidLabel}/>}</div>}
               </div>
             </div>
             );
@@ -2406,9 +2453,14 @@ function TakhritPage({db}){
   return (
     <div>
       <div className="px-4 md:px-8 pt-4">
-        <div className="grid grid-cols-2 gap-1 bg-creamdark/70 p-1 rounded-2xl max-w-sm">
-          <button onClick={()=>setTab('fixed')} aria-pressed={tab==='fixed'} className={`py-2.5 rounded-xl text-sm font-bold ${tab==='fixed'?'bg-white text-leaf-deep shadow-sm':'text-ink/65'}`}>أنفار التخريط</button>
-          <button onClick={()=>setTab('banadeer')} aria-pressed={tab==='banadeer'} className={`py-2.5 rounded-xl text-sm font-bold ${tab==='banadeer'?'bg-white text-leaf-deep shadow-sm':'text-ink/65'}`}>البنادير</button>
+        <div className="grid grid-cols-2 gap-3 max-w-2xl">
+          {[['fixed','أنفار التخريط الثابتين'],['banadeer','البنادير']].map(([k,label])=>(
+            <button key={k} onClick={()=>setTab(k)} aria-pressed={tab===k}
+              className={`rounded-2xl px-4 py-4 md:py-5 text-right border-2 transition flex items-center gap-3 ${tab===k?'bg-leaf-deep border-leaf-deep text-cream shadow-card':'bg-white border-leaf-line/50 text-ink hover:border-leaf-mid'}`}>
+              <span className={`w-10 h-10 md:w-12 md:h-12 rounded-xl flex items-center justify-center shrink-0 ${tab===k?'bg-white/15':'bg-leaf-pale text-leaf-deep'}`}><Icon name={k==='fixed'?'blade':'user'} className="w-5 h-5 md:w-6 md:h-6"/></span>
+              <span className="min-w-0"><span className="block font-bold text-base md:text-lg leading-tight">{label}</span></span>
+            </button>
+          ))}
         </div>
       </div>
       {tab==='fixed'
@@ -3008,6 +3060,49 @@ function priceChangeLines(before, after){
   return keys.filter(k=>String(a[k]??'')!==String(b[k]??'')).map(k=>`${nice(k)}: ${a[k]===undefined||a[k]===''?'—':a[k]} ← ${b[k]===undefined||b[k]===''?'—':b[k]}`);
 }
 
+function SakinaSeasonPricing({ db, setDb, card, inp }){
+  const sn = sakinaSeasonNiswan(db);
+  const initial = () => JSON.parse(JSON.stringify(sn.niswan || DEFAULT_PRICES.niswan));
+  const [draft,setDraft] = useState(initial);
+  const [busy,setBusy] = useState(false);
+  useEffect(()=>{ setDraft(initial()); }, [db.seasonPrices, db.priceWeeks]);
+  const setVal = (type, k, v) => setDraft(d=>({...d, [type]: {...(d[type]||{}), [k]: v===''?'':parseFloat(v)}}));
+  async function save(){
+    const payload = {...(db.seasonPrices||{}), niswan: draft};
+    setBusy(true);
+    try{
+      await apiFetch('/api/prices', {method:'PUT', body:JSON.stringify({scope:'season', prices: payload})});
+      setDb(prev=>({...prev, seasonPrices: payload})); notify('اتثبت سعر النوالات للموسم كله — حساب كل العاملات اتحدث');
+    }catch(e){ notify(e.message, {tone:'error'}); }
+    setBusy(false);
+  }
+  const status = sn.source==='season' ? {cls:'bg-leaf-pale text-leaf-deep border-leaf-line', text:'متثبت للموسم كله'}
+    : sn.source==='week' ? {cls:'bg-gold/15 text-gold-dark border-gold/40', text:'لسه مش متثبت — الحساب ماشي دلوقتي بأسعار أسبوع '+getWeekRangeLabel(sn.from)+'. احفظ عشان تثبته.'}
+    : {cls:'bg-rust/10 text-rust border-rust/30', text:'لسه متحددش — حساب العاملات هيفضل «بدون سعر» لحد ما تحفظ'};
+  return (
+    <div className={card}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
+        <h3 className="font-bold text-leaf-deep">النوالات — سعر ثابت للموسم كله</h3>
+        <span className="text-xs text-ink/60">السعر لكل ١٠٠٠ قطعة</span>
+      </div>
+      <p className="text-xs text-ink/65 mb-3">حساب العاملات بيتعمل آخر الموسم بنفس السعر لكل الأسابيع، فمش بيتغير مع التسعير الأسبوعي أو اليومي.</p>
+      <div className={`text-xs font-bold rounded-xl border px-3 py-2 mb-3 ${status.cls}`}>{status.text}</div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {['هارت','كاسات','حشو'].map(type=>(
+          <div key={type} className="border border-leaf-line/40 rounded-2xl p-3">
+            <div className="font-black text-leaf-deep mb-2 text-center">{type}</div>
+            <div className="grid grid-cols-2 gap-2">
+              <label><span className="block text-xs text-ink/70 mb-1">من غير قشر</span><input type="number" inputMode="decimal" value={(draft[type]||{}).withoutPeel ?? ''} onChange={e=>setVal(type,'withoutPeel', e.target.value)} className={inp}/></label>
+              <label><span className="block text-xs text-ink/70 mb-1">مع القشر</span><input type="number" inputMode="decimal" value={(draft[type]||{}).withPeel ?? ''} onChange={e=>setVal(type,'withPeel', e.target.value)} className={inp}/></label>
+            </div>
+          </div>
+        ))}
+      </div>
+      <button onClick={save} disabled={busy} className="mt-4 bg-leaf-deep hover:bg-leaf-mid disabled:opacity-60 text-cream text-sm rounded-xl px-5 py-2.5 font-bold flex items-center gap-2"><Icon name="check" className="w-4 h-4"/>ثبّت سعر النوالات للموسم</button>
+    </div>
+  );
+}
+
 function PricingPage({db,setDb}){
   const [mode,setMode] = useState('weekly');
   const todayS = todayStr();
@@ -3054,6 +3149,7 @@ function PricingPage({db,setDb}){
     if(locked && !(await askConfirm('أسبوع '+getWeekRangeLabel(weekStart)+' مقفول.\nتعديل أسعاره هيغيّر كشوف اتبعتت للناس وصافي الربح. تكمل؟', {title:'أسبوع مقفول', confirmText:'أيوه، احفظ'}))) return;
     try{
       if(mode==='seasonal'){
+        if(seasonPrices && hasNiswanPrices(seasonPrices.niswan)) payload.niswan = seasonPrices.niswan;
         await apiFetch('/api/prices', {method:'PUT', body:JSON.stringify({scope:'season', prices: payload})});
         setDb(prev=>({...prev, seasonPrices: payload})); notify('اتحفظ التسعير الموسمي');
       } else if(mode==='daily'){
@@ -3122,20 +3218,7 @@ function PricingPage({db,setDb}){
         </div>
       </div>
 
-      <div className={card}>
-        <h3 className="font-bold text-leaf-deep mb-3">النوالات (السعر لكل ١٠٠٠ قطعة)</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {['هارت','كاسات','حشو'].map(type=>(
-            <div key={type} className="border border-leaf-line/40 rounded-2xl p-3">
-              <div className="font-black text-leaf-deep mb-2 text-center">{type}</div>
-              <div className="grid grid-cols-2 gap-2">
-                <label><span className="block text-xs text-ink/70 mb-1">من غير قشر</span><input type="number" inputMode="decimal" value={(draft.niswan[type]||{}).withoutPeel ?? ''} onChange={e=>set(['niswan',type,'withoutPeel'], e.target.value)} className={inp}/></label>
-                <label><span className="block text-xs text-ink/70 mb-1">مع القشر</span><input type="number" inputMode="decimal" value={(draft.niswan[type]||{}).withPeel ?? ''} onChange={e=>set(['niswan',type,'withPeel'], e.target.value)} className={inp}/></label>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <SakinaSeasonPricing db={db} setDb={setDb} card={card} inp={inp}/>
 
       <div className={card}>
         <h3 className="font-bold text-leaf-deep mb-3">التخريط (السعر لكل برميل)</h3>
@@ -3526,7 +3609,7 @@ function Dashboard({db, user, setUser, setPage}){
   return (
     <div className="px-5 py-6 md:px-10 md:py-10 max-w-5xl mx-auto space-y-8 md:space-y-10">
       <header className="space-y-2">
-        <p className="font-quran text-gold-dark text-center text-lg sm:text-xl md:text-2xl leading-loose pb-2" style={{textWrap:"balance"}}>﴿وَمَن يَتَّقِ اللَّهَ يَجْعَل لَّهُ مَخْرَجًا * وَيَرْزُقْهُ مِنْ حَيْثُ لَا يَحْتَسِبُ﴾</p>
+        <p className="font-quran text-gold-dark text-center text-2xl sm:text-3xl md:text-4xl leading-loose pb-2" style={{textWrap:"balance"}}>﴿وَمَن يَتَّقِ اللَّهَ يَجْعَل لَّهُ مَخْرَجًا * وَيَرْزُقْهُ مِنْ حَيْثُ لَا يَحْتَسِبُ﴾</p>
         <h1 className="font-display text-2xl md:text-3xl text-leaf-deep">أهلاً {user.name||''}</h1>
       </header>
 

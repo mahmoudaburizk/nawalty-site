@@ -108,3 +108,27 @@ test('قراءة بيانات قديمة: tons/price_per_ton وأخطاء إمل
 test('الأرقام السالبة بتتعزل عشان علامة السالب تفضل قبل الرقم', () => {
   assert.equal(C.num(-1560), '⁦-1,560⁩');
 });
+
+test('النوالات: سعر واحد ثابت لكل الأسابيع (الموسمي أولاً)', () => {
+  const d = db({
+    priceWeeks:[W('2026-11-07',{niswan:{'هارت':{withPeel:100, withoutPeel:150}}}), W('2026-11-21',{niswan:{'هارت':{withPeel:120, withoutPeel:170}}})],
+    seasonPrices:{ niswan:{'هارت':{withPeel:140, withoutPeel:190}} },
+    priceDays:[{day:'2026-11-24', niswan:{'هارت':{withPeel:999, withoutPeel:999}}}],
+  });
+  const e = date => ({ date, pieces:1000, itemType:'هارت', tookPeel:false });
+  for(const date of ['2026-11-08','2026-11-23','2026-11-24']){
+    assert.equal(C.calcSakinaEntry(e(date), C.getPriceSetForDate(d, date)), 190);
+  }
+});
+test('النوالات: من غير سعر موسمي بتاخد آخر أسبوع متسعّر لكل الأسابيع', () => {
+  const d = db({ priceWeeks:[W('2026-11-07',{niswan:{'هارت':{withPeel:100, withoutPeel:150}}}), W('2026-11-21',{niswan:{'هارت':{withPeel:120, withoutPeel:170}}})] });
+  const e = { date:'2026-11-08', pieces:2000, itemType:'هارت', tookPeel:true };
+  assert.equal(C.calcSakinaEntry(e, C.getPriceSetForDate(d, e.date)), 240);
+  assert.equal(C.sakinaSeasonNiswan(d).source, 'week');
+  assert.equal(C.sakinaSeasonNiswan(db()).source, 'none');
+});
+test('النوالات: الشغل والسلف أسبوع بأسبوع مع الإجمالي', () => {
+  const w = C.sakinaWeeks({ entries:[{date:'2026-11-08', pieces:500},{date:'2026-11-09', pieces:300},{date:'2026-11-22', pieces:1000}], payments:[{date:'2026-11-12', amount:200},{date:'2026-11-25', amount:100}] });
+  assert.equal(w.length, 2);
+  assert.deepEqual([w[0].pieces, w[0].paid, w[1].piecesTotal, w[1].paidTotal], [800, 200, 1800, 300]);
+});

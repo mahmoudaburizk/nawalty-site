@@ -8,7 +8,7 @@ const code = html.slice(start, end);
 const names = ['localDateStr','todayStr','num','fmtNum','money','getWeekStart','normalizeWeekStart','normalizeWeeklyPrices','fixLegacy','isGreenKind','toNum',
   'getPriceSetForDate','isWeekLocked','getPersonWeeklyConfig','calcJalabEntry','calcSakinaEntry','calcTakhritEntry','calcWorkerEntry','calcTransportEntry',
   'getEntryPricingDetails','calcSalesEntry','calcRaseefEntry','entryQty','isMissingPrice','SECTION_FIELDS','mapEntryFromServer','mapEntryToServer',
-  'mapPersonFromServer','personTotals','weekSummaries','balanceInfo','flowForWeek','DEFAULT_PRICES','EMPTY_PRICES'];
+  'mapPersonFromServer','personTotals','weekSummaries','sakinaSeasonNiswan','sakinaWeeks','balanceInfo','flowForWeek','DEFAULT_PRICES','EMPTY_PRICES'];
 const ctx = vm.createContext({ console });
 vm.runInContext(code + '\n;globalThis.__calc = {' + names.join(',') + '};', ctx);
 export default ctx.__calc;
