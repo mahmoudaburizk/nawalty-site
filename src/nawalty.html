@@ -1921,7 +1921,7 @@ function PersonAccount(props){
   const [to,setTo]=useState('');
   const [showPricing,setShowPricing]=useState(false);
   const [menuOpen,setMenuOpen]=useState(false);
-  const [showWeeks,setShowWeeks]=useState(false);
+  const [section,setSection]=useState('entries'); // العمليات / الدفعات / الأسابيع: كل واحد في تاب عشان الدفعات ماتنزلش تحت
   const [showMore,setShowMore]=useState(false);
   const [showPeriod,setShowPeriod]=useState(false);
   const formRef = React.useRef(null);
@@ -2146,6 +2146,16 @@ function PersonAccount(props){
                 </div>
               )}
 
+              <div className="grid grid-cols-3 gap-1 bg-creamdark/70 p-1 rounded-2xl" role="tablist">
+                {[['entries', entryLabel||'العمليات', 'العمليات', person.entries.length], ['payments', paymentsLabel||'المدفوعات', 'الدفعات', person.payments.length], ['weeks', personType==='sakina_worker' ? 'أسبوع بأسبوع' : 'حساب الأسابيع', 'الأسابيع', null]].map(([k,label,short,count])=>(
+                  <button key={k} role="tab" aria-selected={section===k} onClick={()=>setSection(k)}
+                    className={`py-2.5 px-1 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 ${section===k?'bg-white text-leaf-deep shadow-sm':'text-ink/65 hover:text-leaf-deep'}`}>
+                    <span className="truncate"><span className="hidden sm:inline">{label}</span><span className="sm:hidden">{short}</span></span>{count!==null && <span className={`num text-[11px] rounded-full px-1.5 ${section===k?'bg-leaf-pale text-leaf-deep':'bg-white/70 text-ink/60'}`}>{count}</span>}
+                  </button>
+                ))}
+              </div>
+
+              {section==='entries' && (
               <div className="bg-white rounded-2xl shadow-card border border-leaf-line/30 p-4">
                 <h3 className="font-bold text-sm text-leaf-deep mb-3">{entryLabel||'العمليات'}</h3>
                 <form ref={formRef} onSubmit={e => { e.preventDefault(); addEntry(); }} noValidate>
@@ -2209,8 +2219,9 @@ function PersonAccount(props){
                     <EditableTable columns={tableCols} rows={person.entries.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))} onUpdate={editEntry} onDelete={removeEntry} person={person} getRowColumns={isFn ? rowColumnsFor : null} rowClass={lockedRow} emptyLabel="لسه مفيش عمليات"/>
                   </div>
                 )}
-              </div>
+              </div>)}
 
+              {section==='payments' && (
               <div className="bg-white rounded-2xl shadow-card border border-leaf-line/30 p-4">
                 <h3 className="font-bold text-sm text-leaf-deep mb-3">{paymentsLabel||'المدفوعات'}</h3>
                 <form onSubmit={e => { e.preventDefault(); addPayment(); }} noValidate>
@@ -2226,14 +2237,13 @@ function PersonAccount(props){
                     columns={[{key:'date',label:'التاريخ',type:'date'},{key:'amount',label:'المبلغ',type:'number', isTotal:true},{key:'note',label:'ملاحظة',type:'text'}]}
                     rows={person.payments.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))} onUpdate={editPayment} onDelete={removePayment} emptyLabel="لسه مفيش دفعات" person={person} rowClass={lockedRow}/>
                 </div>
-              </div>
+              </div>)}
 
+              {section==='weeks' && (
               <div className="bg-white rounded-2xl shadow-card border border-leaf-line/30 p-4">
-                <button onClick={()=>setShowWeeks(v=>!v)} className="w-full flex items-center justify-between font-bold text-sm text-leaf-deep" aria-expanded={showWeeks}>
-                  <span>{personType==='sakina_worker' ? 'الشغل والسلف أسبوع بأسبوع' : 'حساب الأسابيع (رصيد تراكمي)'}</span><span className="text-xs text-ink/60">{showWeeks?'إخفاء':'عرض'}</span>
-                </button>
-                {showWeeks && <div className="mt-3">{personType==='sakina_worker' ? <SakinaWeekTable person={person} db={db}/> : <WeekSummaryTable weeks={weeks} direction={direction} earnedLabel={earnedLabel} paidLabel={paidLabel}/>}</div>}
-              </div>
+                <h3 className="font-bold text-sm text-leaf-deep mb-3">{personType==='sakina_worker' ? 'الشغل والسلف أسبوع بأسبوع' : 'حساب الأسابيع (رصيد تراكمي)'}</h3>
+                {personType==='sakina_worker' ? <SakinaWeekTable person={person} db={db}/> : (weeks.length ? <WeekSummaryTable weeks={weeks} direction={direction} earnedLabel={earnedLabel} paidLabel={paidLabel}/> : <p className="text-sm text-ink/60 text-center py-6">لسه مفيش أسابيع</p>)}
+              </div>)}
             </div>
             );
           })()}
