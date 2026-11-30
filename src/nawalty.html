@@ -2747,6 +2747,7 @@ function EquipmentPage(){
   const [otherForm,setOtherForm]=useState({location:'', qty:''});
   const [editing,setEditing]=useState(null); // 'start' | 'cost'
   const [draftVal,setDraftVal]=useState('');
+  const [adding,setAdding]=useState(false);
   useEffect(()=>{ load(); }, []);
   async function load(){
     setLoading(true); setError('');
@@ -2823,117 +2824,168 @@ function EquipmentPage(){
   const factoryObj = factories.find(f=>f.id===selectedFactory) || null;
   if(loading) return <LoadingBox/>;
   if(error) return <ErrorBox error={error} onRetry={load}/>;
-  const editBox = (label, field, value, fmt) => (
-    <div className="bg-white rounded-xl border border-leaf-line/30 p-3 text-center">
-      <div className="text-xs text-ink/65 mb-1">{label}</div>
-      {editing===field ? (
-        <div className="flex items-center justify-center gap-1">
-          <input type="number" inputMode="decimal" value={draftVal} onChange={e=>setDraftVal(e.target.value)} className="w-24 text-center rounded-lg border border-leaf-line px-1 py-1 text-sm num"/>
-          <button onClick={saveField} className="text-leaf-mid p-1" aria-label="حفظ"><Icon name="check" className="w-5 h-5"/></button>
-        </div>
-      ) : (
-        <div className="flex items-center justify-center gap-1"><div className="font-bold num">{fmt(value)}</div><button onClick={()=>{setDraftVal(value); setEditing(field);}} className="text-ink/50 hover:text-leaf-deep p-1" aria-label={'تعديل '+label}><Icon name="edit" className="w-3.5 h-3.5"/></button></div>
-      )}
-    </div>
+  // المتبقي في المخزن لأي صنف (للتابات)
+  const stockOf = it => {
+    const fac = factories.reduce((s,f)=>s+it.factoryMovements.filter(m=>m.factoryId===f.id).reduce((t,m)=>t+(m.direction==='out'?m.qty:-m.qty),0),0);
+    const sak = sakinas.reduce((s,sk)=>{ const x = it.sakinaStock.find(y=>y.sakinaId===sk.id); return s+(x?x.qty:0); },0);
+    const oth = it.other.reduce((s,d)=>s+d.qty,0);
+    return it.startQty - fac - sak - oth;
+  };
+  const inlineEdit = (label, field, value) => editing===field ? (
+    <span className="inline-flex items-center gap-1">
+      <span className="text-ink/60">{label}:</span>
+      <input autoFocus type="number" inputMode="decimal" value={draftVal} onChange={e=>setDraftVal(e.target.value)} onKeyDown={e=>{ if(e.key==='Enter') saveField(); if(e.key==='Escape') setEditing(null); }} className="w-24 text-center rounded-lg border border-leaf-line px-1 py-1 text-sm num"/>
+      <button onClick={saveField} className="text-leaf-mid p-1" aria-label="حفظ"><Icon name="check" className="w-5 h-5"/></button>
+    </span>
+  ) : (
+    <button onClick={()=>{setDraftVal(value); setEditing(field);}} className="inline-flex items-center gap-1 hover:text-leaf-deep" aria-label={'تعديل '+label}>
+      <span className="text-ink/60 whitespace-nowrap">{label}:</span><b className="num text-ink">{num(value)}</b><Icon name="edit" className="w-3.5 h-3.5 text-ink/45"/>
+    </button>
   );
+  const parts = item ? [
+    { key:'stock', label:'في المخزن', value: Math.max(remaining,0), color:'#19432B' },
+    { key:'fac', label:'عند المصانع', value: Math.max(factoriesTotal,0), color:'#A57B36' },
+    { key:'sak', label:'عند النوالات', value: Math.max(sakinaTotal,0), color:'#4BAF62' },
+    { key:'oth', label:'أماكن تانية', value: Math.max(otherTotal,0), color:'#5B7F95' },
+  ] : [];
+  const partsTotal = parts.reduce((s,x)=>s+x.value,0) || 1;
   return (
-    <div className="p-4 md:p-8">
+    <div className="p-4 md:p-8 max-w-5xl mx-auto">
       <VerseHeader text="﴿وَأَقِيمُوا الْوَزْنَ بِالْقِسْطِ وَلَا تُخْسِرُوا الْمِيزَانَ﴾"/>
       <h1 className="hidden md:flex font-display text-3xl text-leaf-deep mb-1 items-center gap-2"><Icon name="box" className="w-7 h-7"/>العدة</h1>
-      <p className="text-ink/70 text-sm mb-5">البراميل والأقفاص والصواني والسكاكين: اللي عند المصانع، واللي عند النوالات، واللي في المخزن.</p>
-      <div className="flex flex-col lg:flex-row gap-5">
-        <div className="lg:w-72 shrink-0 bg-white rounded-2xl shadow-card border border-leaf-line/30 p-4 h-fit space-y-3">
-          <div className="grid gap-2">
-            <input value={newType} onChange={e=>setNewType(e.target.value)} placeholder="اسم الصنف (برميل، قفص...)" className="rounded-xl border border-leaf-line px-3 py-2.5 text-sm"/>
-            <input type="number" inputMode="decimal" value={newStart} onChange={e=>setNewStart(e.target.value)} placeholder="العدد في بداية الموسم" className="rounded-xl border border-leaf-line px-3 py-2.5 text-sm num"/>
-            <button onClick={addType} className="bg-leaf-deep text-cream rounded-xl py-2.5 text-sm flex items-center justify-center gap-1 font-bold"><Icon name="plus" className="w-4 h-4"/>إضافة صنف</button>
-          </div>
-          <div className="space-y-1">
-            {items.map(x=>(
-              <button key={x.id} onClick={()=>{setSelected(x.id); setSelectedFactory(null); setEditing(null);}} className={`w-full text-right px-3 py-2.5 rounded-xl flex items-center justify-between ${selected===x.id?'bg-leaf-pale':'hover:bg-cream'}`}>
-                <span className="font-bold text-sm">{x.type}</span><span className="text-xs text-ink/65 num">{num(x.startQty)}</span>
-              </button>
-            ))}
-          </div>
+      <p className="text-ink/70 text-sm mb-6">البراميل والأقفاص والصواني والسكاكين: اللي عند المصانع، واللي عند النوالات، واللي في المخزن.</p>
+
+      {/* الأصناف */}
+      <div className="flex gap-2 overflow-x-auto pb-2 mb-5 -mx-1 px-1">
+        {items.map(x=>{ const st = stockOf(x), sel = selected===x.id; return (
+          <button key={x.id} onClick={()=>{setSelected(x.id); setSelectedFactory(null); setEditing(null);}}
+            className={`shrink-0 text-right rounded-2xl px-4 py-2.5 border transition ${sel?'bg-leaf-deep text-cream border-leaf-deep':'bg-white border-leaf-line/40 hover:border-leaf-mid'}`}>
+            <div className="font-bold text-sm">{x.type}</div>
+            <div className={`text-xs num ${sel?'text-cream/80':st<0?'text-rust':'text-ink/60'}`}>في المخزن {num(st)}</div>
+          </button>
+        ); })}
+        <button onClick={()=>setAdding(v=>!v)} className={`shrink-0 rounded-2xl px-4 py-2.5 border border-dashed text-sm font-bold flex items-center gap-1 ${adding?'border-leaf-mid text-leaf-deep bg-leaf-pale/50':'border-leaf-line text-leaf-mid hover:bg-white'}`}>
+          <Icon name="plus" className="w-4 h-4"/>صنف جديد
+        </button>
+      </div>
+      {adding && (
+        <div className="bg-white rounded-2xl border border-leaf-line/40 p-4 mb-5 grid sm:grid-cols-[1fr_12rem_auto] gap-2 items-center">
+          <input autoFocus value={newType} onChange={e=>setNewType(e.target.value)} placeholder="اسم الصنف (برميل، قفص...)" className="rounded-xl border border-leaf-line px-3 py-2.5 text-sm"/>
+          <input type="number" inputMode="decimal" value={newStart} onChange={e=>setNewStart(e.target.value)} placeholder="العدد في بداية الموسم" className="rounded-xl border border-leaf-line px-3 py-2.5 text-sm num"/>
+          <button onClick={async()=>{ await addType(); setAdding(false); }} disabled={!newType.trim()} className="bg-leaf-deep disabled:opacity-40 text-cream rounded-xl px-5 py-2.5 text-sm flex items-center justify-center gap-1 font-bold"><Icon name="check" className="w-4 h-4"/>ضيف</button>
         </div>
-        <div className="flex-1 min-w-0">
-          {!item && <div className="bg-white border border-dashed border-leaf-line rounded-2xl p-10 text-center text-ink/65">اختار صنف أو ضيف صنف جديد</div>}
-          {item && (
-            <div className="space-y-5">
-              <div className="flex items-center justify-between">
+      )}
+
+      {!item && <div className="bg-white border border-dashed border-leaf-line rounded-2xl p-10 text-center text-ink/65">{items.length ? 'اختار صنف من فوق' : 'لسه مفيش عدة — دوس «صنف جديد» وضيف أول صنف'}</div>}
+      {item && (
+        <div className="space-y-5">
+          {/* ملخص الصنف */}
+          <section className="bg-white rounded-3xl p-5 md:p-7">
+            <div className="flex items-start justify-between gap-3 mb-5">
+              <div>
                 <h2 className="text-2xl font-bold text-ink">{item.type}</h2>
-                <button onClick={removeType} className="text-rust text-xs flex items-center gap-1 p-2"><Icon name="trash" className="w-4 h-4"/>حذف الصنف</button>
+                <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm mt-1">
+                  {inlineEdit('بداية الموسم', 'start', item.startQty)}
+                  {inlineEdit('تكلفة الشراء', 'cost', item.purchaseCost)}
+                </div>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                {editBox('بداية الموسم', 'start', item.startQty, v=>num(v))}
-                {editBox('تكلفة الشراء الموسم ده', 'cost', item.purchaseCost, v=>num(v))}
-                <div className="bg-white rounded-xl border border-leaf-line/30 p-3 text-center"><div className="text-xs text-ink/65 mb-1">عند المصانع</div><div className="font-bold num">{num(factoriesTotal)}</div></div>
-                <div className="bg-white rounded-xl border border-leaf-line/30 p-3 text-center"><div className="text-xs text-ink/65 mb-1">عند النوالات</div><div className="font-bold num">{num(sakinaTotal)}</div></div>
-                <div className={`rounded-xl p-3 text-center ${remaining<0?'bg-rust text-white':'bg-leaf-deep text-cream'}`}><div className="text-xs opacity-85 mb-1">في المخزن</div><div className="font-bold num">{num(remaining)}</div></div>
-              </div>
-              <div className="bg-white rounded-2xl shadow-card border border-leaf-line/30 p-4">
-                <h3 className="font-bold text-sm text-leaf-deep mb-1">الحركة مع المصانع والتجار</h3>
-                <p className="text-xs text-ink/65 mb-3">العدة اللي بتطلع مع كارتة مبيعات بتتسجل هنا لوحدها لو اخترتها في الكارتة.</p>
-                {factories.length===0 ? <p className="text-sm text-ink/60 text-center py-4">سجّل مصنع في «المبيعات» وهيظهر هنا.</p> : (
-                  <>
-                    <div className="flex flex-wrap gap-2 mb-4">
-                      {factories.map(f=>{ const bal = factoryBalance(f.id); return (
-                        <button key={f.id} onClick={()=>setSelectedFactory(f.id)} className={`px-3 py-2 rounded-xl text-sm font-bold flex flex-col items-center gap-0.5 ${selectedFactory===f.id?'bg-leaf-deep text-cream':'bg-cream border border-leaf-line text-ink/75'}`}>
-                          {f.name}<span className="text-xs num opacity-85">لينا عندهم: {num(bal)}</span>
-                        </button>); })}
-                    </div>
-                    {factoryObj && (
-                      <div>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
+              <button onClick={removeType} className="text-rust/80 hover:text-rust text-xs flex items-center gap-1 p-2 shrink-0"><Icon name="trash" className="w-4 h-4"/>حذف الصنف</button>
+            </div>
+
+            <div className="flex items-baseline gap-2 mb-3">
+              <span className={`font-display text-4xl num ${remaining<0?'text-rust':'text-leaf-deep'}`}>{num(remaining)}</span>
+              <span className="text-ink/60 text-sm">في المخزن من <span className="num">{num(item.startQty)}</span></span>
+            </div>
+            <div className="flex h-3 rounded-full overflow-hidden bg-cream gap-0.5" aria-hidden="true">
+              {parts.filter(x=>x.value>0).map(x=><div key={x.key} style={{width:(x.value/partsTotal*100)+'%', background:x.color}}/>)}
+            </div>
+            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-4">
+              {parts.map(x=>(
+                <div key={x.key} className="flex items-start gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full mt-1.5 shrink-0" style={{background:x.color}}/>
+                  <div><dt className="text-xs text-ink/60">{x.label}</dt><dd className="font-bold num">{num(x.key==='stock'?remaining:x.value)}</dd></div>
+                </div>
+              ))}
+            </dl>
+            {remaining<0 && <p className="mt-4 text-sm font-bold text-rust bg-rust/10 rounded-xl px-3 py-2">المتوزع أكتر من اللي كان معاك في بداية الموسم — راجع «بداية الموسم» أو الحركات.</p>}
+          </section>
+
+          {/* المصانع */}
+          <section className="bg-white rounded-3xl p-5 md:p-7">
+            <h3 className="font-bold text-ink">الحركة مع المصانع والتجار</h3>
+            <p className="text-xs text-ink/60 mt-1 mb-4">دوس على مصنع عشان تسجل اللي وديته أو اللي رجع. العدة اللي بتطلع مع كارتة مبيعات بتتسجل هنا لوحدها.</p>
+            {factories.length===0 ? <p className="text-sm text-ink/60 text-center py-4">سجّل مصنع في «المبيعات» وهيظهر هنا.</p> : (
+              <ul className="divide-y divide-leaf-line/20 border-y border-leaf-line/20">
+                {factories.map(f=>{ const bal = factoryBalance(f.id), open = selectedFactory===f.id; return (
+                  <li key={f.id}>
+                    <button onClick={()=>setSelectedFactory(open?null:f.id)} aria-expanded={open} className={`w-full flex items-center justify-between gap-3 px-2 py-3 text-right ${open?'bg-cream/70':'hover:bg-cream/40'}`}>
+                      <span className="font-bold text-sm">{f.name}</span>
+                      <span className="flex items-center gap-3">
+                        <span className={`text-sm num ${bal>0?'text-gold-dark font-bold':bal<0?'text-rust font-bold':'text-ink/45'}`}>{bal ? <>لينا عندهم {num(bal)}</> : 'مفيش'}</span>
+                        <span className="text-ink/40 text-xs">{open?'▲':'▼'}</span>
+                      </span>
+                    </button>
+                    {open && (
+                      <div className="px-2 pb-4 pt-2 bg-cream/30">
+                        <div className="grid grid-cols-2 md:grid-cols-[1fr_1fr_8rem_1fr_auto] gap-3 items-end mb-3">
                           <div><label className="block text-xs text-ink/70 mb-1">التاريخ</label><DateInput value={moveForm.date} onChange={e=>setMoveForm({...moveForm,date:e.target.value})}/></div>
                           <div><label className="block text-xs text-ink/70 mb-1">الاتجاه</label><FieldInput field={{type:'select', label:'الاتجاه', options:[{value:'out',label:'وديت لهم'},{value:'in',label:'رجع منهم'}]}} value={moveForm.direction} onChange={v=>setMoveForm({...moveForm,direction:v})}/></div>
                           <div><label className="block text-xs text-ink/70 mb-1">العدد</label><FieldInput field={{type:'number', label:'العدد'}} value={moveForm.qty} onChange={v=>setMoveForm({...moveForm,qty:v})}/></div>
                           <div><label className="block text-xs text-ink/70 mb-1">ملاحظة</label><FieldInput field={{type:'text', label:'ملاحظة'}} value={moveForm.note} onChange={v=>setMoveForm({...moveForm,note:v})}/></div>
+                          <button onClick={addMovement} className="col-span-2 md:col-span-1 bg-leaf-deep text-cream text-sm rounded-xl px-5 py-2.5 flex items-center justify-center gap-2 font-bold whitespace-nowrap"><Icon name="plus" className="w-4 h-4"/>سجّل</button>
                         </div>
-                        <button onClick={addMovement} className="bg-leaf-deep text-cream text-sm rounded-xl px-5 py-2.5 flex items-center gap-2 mb-3 font-bold"><Icon name="plus" className="w-4 h-4"/>تسجيل حركة</button>
-                        <div className="ledger-lines rounded-lg border border-leaf-line/20 md:overflow-x-auto">
+                        <div className="ledger-lines rounded-lg border border-leaf-line/20 bg-white md:overflow-x-auto">
                           <EditableTable columns={[
                               {key:'date',label:'التاريخ',type:'date'},
                               {key:'direction',label:'الاتجاه',type:'select', options:[{value:'out',label:'وديت لهم'},{value:'in',label:'رجع منهم'}]},
                               {key:'qty',label:'العدد',type:'number', isTotal:true},
                               {key:'note',label:'ملاحظة',type:'text'},
                             ]}
-                            rows={item.factoryMovements.filter(m=>m.factoryId===selectedFactory).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))}
+                            rows={item.factoryMovements.filter(m=>m.factoryId===f.id).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))}
                             onUpdate={updateMovement} onDelete={removeMovement} emptyLabel="لسه مفيش حركة مع المصنع ده"/>
                         </div>
                       </div>
                     )}
-                  </>
-                )}
+                  </li>
+                ); })}
+              </ul>
+            )}
+          </section>
+
+          <div className="grid lg:grid-cols-2 gap-5">
+            {/* النوالات */}
+            <section className="bg-white rounded-3xl p-5 md:p-7">
+              <h3 className="font-bold text-ink">عند النوالات</h3>
+              <p className="text-xs text-ink/60 mt-1 mb-4">اكتب العدد اللي عند كل نوالة، وبيتحفظ لوحده.</p>
+              {sakinas.length===0 ? <p className="text-sm text-ink/60 text-center py-4">لسه مفيش نوالات.</p> : (
+                <ul className="divide-y divide-leaf-line/20">
+                  {sakinas.map(sk=>(
+                    <li key={sk.id} className="flex items-center justify-between gap-3 py-2">
+                      <span className="text-sm font-bold truncate">{sk.name}</span>
+                      <input key={item.id+'-'+sk.id+'-'+sakinaQtyOf(sk.id)} type="number" inputMode="decimal" defaultValue={sakinaQtyOf(sk.id)} onBlur={e=>{ if(parseFloat(e.target.value)!==sakinaQtyOf(sk.id)) setSakinaQty(sk.id, e.target.value); }} className="w-24 rounded-lg border border-leaf-line px-2 py-2 text-sm num text-center" aria-label={'عدد عند '+sk.name}/>
+                    </li>
+                  ))}
+                  <li className="flex items-center justify-between gap-3 pt-3 text-sm"><span className="text-ink/60">الإجمالي</span><b className="num w-24 text-center">{num(sakinaTotal)}</b></li>
+                </ul>
+              )}
+            </section>
+
+            {/* أماكن تانية */}
+            <section className="bg-white rounded-3xl p-5 md:p-7">
+              <h3 className="font-bold text-ink">أماكن تانية</h3>
+              <p className="text-xs text-ink/60 mt-1 mb-4">مفقود، اتكسر، عند شخص...</p>
+              <div className="grid grid-cols-[1fr_6rem_auto] gap-2 mb-3">
+                <input value={otherForm.location} onChange={e=>setOtherForm({...otherForm,location:e.target.value})} placeholder="المكان أو السبب" className="min-w-0 rounded-xl border border-leaf-line px-3 py-2.5 text-sm"/>
+                <input type="number" inputMode="decimal" value={otherForm.qty} onChange={e=>setOtherForm({...otherForm,qty:e.target.value})} placeholder="العدد" className="min-w-0 rounded-xl border border-leaf-line px-3 py-2.5 text-sm num"/>
+                <button onClick={addOther} className="bg-leaf-deep text-cream text-sm rounded-xl px-3 py-2.5 flex items-center justify-center font-bold" aria-label="إضافة"><Icon name="plus" className="w-4 h-4"/></button>
               </div>
-              <div className="bg-white rounded-2xl shadow-card border border-leaf-line/30 p-4">
-                <h3 className="font-bold text-sm text-leaf-deep mb-3">العدة اللي عند النوالات</h3>
-                {sakinas.length===0 ? <p className="text-sm text-ink/60 text-center py-4">لسه مفيش نوالات.</p> : (
-                  <div className="space-y-2">
-                    {sakinas.map(sk=>(
-                      <div key={sk.id} className="flex items-center justify-between gap-3 border-b border-leaf-line/10 pb-2">
-                        <span className="text-sm font-bold">{sk.name}</span>
-                        <input key={item.id+'-'+sk.id+'-'+sakinaQtyOf(sk.id)} type="number" inputMode="decimal" defaultValue={sakinaQtyOf(sk.id)} onBlur={e=>{ if(parseFloat(e.target.value)!==sakinaQtyOf(sk.id)) setSakinaQty(sk.id, e.target.value); }} className="w-28 rounded-lg border border-leaf-line px-2 py-2 text-sm num" aria-label={'عدد عند '+sk.name}/>
-                      </div>
-                    ))}
-                  </div>
-                )}
+              <div className="ledger-lines rounded-lg border border-leaf-line/20 md:overflow-x-auto">
+                <EditableTable columns={[{key:'location',label:'المكان',type:'text'},{key:'qty',label:'العدد',type:'number', isTotal:true}]} rows={item.other} onUpdate={updateOther} onDelete={removeOther} emptyLabel="مفيش"/>
               </div>
-              <div className="bg-white rounded-2xl shadow-card border border-leaf-line/30 p-4">
-                <h3 className="font-bold text-sm text-leaf-deep mb-3">أماكن تانية (مفقود، عند شخص...)</h3>
-                <div className="grid grid-cols-3 gap-2 mb-3">
-                  <input value={otherForm.location} onChange={e=>setOtherForm({...otherForm,location:e.target.value})} placeholder="المكان أو السبب" className="col-span-2 sm:col-span-1 rounded-xl border border-leaf-line px-3 py-2.5 text-sm"/>
-                  <input type="number" inputMode="decimal" value={otherForm.qty} onChange={e=>setOtherForm({...otherForm,qty:e.target.value})} placeholder="العدد" className="rounded-xl border border-leaf-line px-3 py-2.5 text-sm num"/>
-                  <button onClick={addOther} className="col-span-3 sm:col-span-1 bg-leaf-deep text-cream text-sm rounded-xl px-4 py-2.5 flex items-center justify-center gap-2 font-bold"><Icon name="plus" className="w-4 h-4"/>إضافة</button>
-                </div>
-                <div className="ledger-lines rounded-lg border border-leaf-line/20 md:overflow-x-auto">
-                  <EditableTable columns={[{key:'location',label:'المكان',type:'text'},{key:'qty',label:'العدد',type:'number', isTotal:true}]} rows={item.other} onUpdate={updateOther} onDelete={removeOther} emptyLabel="مفيش"/>
-                </div>
-              </div>
-            </div>
-          )}
+            </section>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -3327,6 +3379,49 @@ function WeeklyProfitChart({ series, selected, onSelect }){
   );
 }
 
+const DONUT_COLORS = ['#19432B','#A57B36','#4BAF62','#C62828','#5B7F95','#E0C48A'];
+function CostDonut({ parts, total }){
+  const [active,setActive] = useState(null);
+  if(!parts.length) return <p className="text-sm text-ink/55">لسه مفيش مصاريف.</p>;
+  const R = 70, C = 2*Math.PI*R, gap = parts.length>1 ? 2 : 0;
+  let offset = 0;
+  const slices = parts.map((c,i)=>{ const len = c.value/(total||1)*C; const sl = { ...c, color: DONUT_COLORS[i%DONUT_COLORS.length], len, offset }; offset += len; return sl; });
+  const cur = active!==null ? slices[active] : null;
+  return (
+    <div className="flex flex-col md:flex-row items-center gap-6 md:gap-10">
+      <div className="relative w-48 h-48 shrink-0">
+        <svg viewBox="0 0 180 180" className="w-full h-full -rotate-90" role="img" aria-label="توزيع المصاريف">
+          <circle cx="90" cy="90" r={R} fill="none" stroke="#E9EFE6" strokeWidth="22"/>
+          {slices.map((sl,i)=>(
+            <circle key={sl.key} cx="90" cy="90" r={R} fill="none" stroke={sl.color} strokeWidth={active===i?28:22}
+              strokeDasharray={`${Math.max(sl.len-gap,0.5)} ${C}`} strokeDashoffset={-sl.offset}
+              style={{transition:'stroke-width .15s, opacity .15s', opacity: active===null||active===i ? 1 : 0.35, cursor:'pointer'}}
+              onMouseEnter={()=>setActive(i)} onMouseLeave={()=>setActive(null)} onClick={()=>setActive(active===i?null:i)}/>
+          ))}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-8">
+          <span className="text-xs text-ink/60">{cur ? cur.label : 'إجمالي المصاريف'}</span>
+          <span className="font-bold num text-lg text-ink">{num(cur ? cur.value : total)}</span>
+          {cur && <span className="text-xs num text-ink/60">{LRI + Math.round(cur.value/(total||1)*100) + '٪' + PDI}</span>}
+        </div>
+      </div>
+      <ul className="w-full md:max-w-md space-y-2">
+        {slices.map((sl,i)=>(
+          <li key={sl.key}>
+            <button onMouseEnter={()=>setActive(i)} onMouseLeave={()=>setActive(null)} onClick={()=>setActive(active===i?null:i)}
+              className={`w-full flex items-center gap-3 text-sm rounded-xl px-2 py-1.5 text-right ${active===i?'bg-cream':''}`}>
+              <span className="w-3 h-3 rounded-full shrink-0" style={{background:sl.color}}/>
+              <span className="flex-1 truncate">{sl.label}</span>
+              <span className="num font-bold whitespace-nowrap">{num(sl.value)}</span>
+              <span className="num text-xs text-ink/55 w-10 text-left">{LRI + Math.round(sl.value/(total||1)*100) + '٪' + PDI}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function SeasonAnalytics({ data, db, ws, setWs }){
   const a = computeAnalytics(data, db);
   const pct = r => r===null ? '—' : LRI + Math.round(r*100) + '٪' + PDI;
@@ -3336,7 +3431,6 @@ function SeasonAnalytics({ data, db, ws, setWs }){
     { label:'متوسط سعر بيع الكيلو', value: a.pricePerKilo===null ? '—' : num(a.pricePerKilo), sub:'جنيه' },
     { label:'تكلفة الكيلو المتباع', value: a.costPerKilo===null ? '—' : num(a.costPerKilo), tone: a.costPerKilo!==null && a.pricePerKilo!==null && a.costPerKilo>a.pricePerKilo ? 'text-rust' : '', sub:'كل المصاريف ÷ الكيلو' },
   ];
-  const maxCost = a.costParts[0]?.value || 1;
   const TopList = ({title, list, tone}) => (
     <div>
       <h4 className="text-sm font-bold text-ink mb-3">{title}</h4>
@@ -3376,14 +3470,7 @@ function SeasonAnalytics({ data, db, ws, setWs }){
 
       <div>
         <h3 className="font-bold text-ink mb-4">الفلوس بتروح فين؟</h3>
-        {!a.costParts.length ? <p className="text-sm text-ink/55">لسه مفيش مصاريف.</p> : (
-          <ul className="space-y-3">{a.costParts.map(c=>(
-            <li key={c.key} className="text-sm">
-              <div className="flex justify-between gap-3 mb-1"><span>{c.label}</span><span className="num font-bold">{num(c.value)} <span className="text-xs font-normal text-ink/55">{pct(c.value/(a.totalCosts||1))}</span></span></div>
-              <div className="h-2 bg-cream rounded-full overflow-hidden"><div className="h-full bg-gold rounded-full" style={{width:(c.value/maxCost*100)+'%'}}/></div>
-            </li>
-          ))}</ul>
-        )}
+        <CostDonut parts={a.costParts} total={a.totalCosts}/>
       </div>
 
       <div className="grid md:grid-cols-2 gap-8">
