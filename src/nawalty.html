@@ -2146,11 +2146,13 @@ function PersonAccount(props){
                 </div>
               )}
 
-              <div className="grid grid-cols-3 gap-1 bg-creamdark/70 p-1 rounded-2xl" role="tablist">
-                {[['entries', entryLabel||'العمليات', 'العمليات', person.entries.length], ['payments', paymentsLabel||'المدفوعات', 'الدفعات', person.payments.length], ['weeks', personType==='sakina_worker' ? 'أسبوع بأسبوع' : 'حساب الأسابيع', 'الأسابيع', null]].map(([k,label,short,count])=>(
+              <div className="grid grid-cols-3 gap-2 md:gap-3" role="tablist">
+                {[['entries', entryLabel||'العمليات', 'العمليات', person.entries.length, 'receipt'], ['payments', paymentsLabel||'المدفوعات', 'الدفعات', person.payments.length, 'coin'], ['weeks', personType==='sakina_worker' ? 'أسبوع بأسبوع' : 'حساب الأسابيع', 'الأسابيع', null, 'trend']].map(([k,label,short,count,icon])=>(
                   <button key={k} role="tab" aria-selected={section===k} onClick={()=>setSection(k)}
-                    className={`py-2.5 px-1 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 ${section===k?'bg-white text-leaf-deep shadow-sm':'text-ink/65 hover:text-leaf-deep'}`}>
-                    <span className="truncate"><span className="hidden sm:inline">{label}</span><span className="sm:hidden">{short}</span></span>{count!==null && <span className={`num text-[11px] rounded-full px-1.5 ${section===k?'bg-leaf-pale text-leaf-deep':'bg-white/70 text-ink/60'}`}>{count}</span>}
+                    className={`rounded-2xl border-2 px-2 py-3 md:py-3.5 font-bold transition flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 ${section===k?'bg-leaf-deep border-leaf-deep text-cream shadow-card':'bg-white border-leaf-line/60 text-ink/80 hover:border-leaf-mid hover:text-leaf-deep'}`}>
+                    <Icon name={icon} className="w-5 h-5 shrink-0"/>
+                    <span className="text-sm lg:text-[15px] leading-tight text-center whitespace-nowrap"><span className="hidden sm:inline">{label}</span><span className="sm:hidden">{short}</span></span>
+                    {count!==null && <span className={`num text-xs font-bold rounded-full px-2 py-0.5 ${section===k?'bg-white/20 text-cream':'bg-leaf-pale text-leaf-deep'}`}>{count}</span>}
                   </button>
                 ))}
               </div>
