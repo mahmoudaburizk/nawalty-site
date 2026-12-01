@@ -3926,60 +3926,82 @@ function CostDonut({ parts, total }){
   );
 }
 
+// عنوان قسم جوه الكروت: أيقونة في مربع وعنوان
+function Block({ icon, title, extra, children }){
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <div className="flex items-center gap-2.5"><span className="w-9 h-9 rounded-xl bg-leaf-pale text-leaf-deep flex items-center justify-center shrink-0"><Icon name={icon} className="w-[18px] h-[18px]"/></span><h3 className="font-bold text-ink">{title}</h3></div>
+        {extra}
+      </div>
+      {children}
+    </div>
+  );
+}
+// رأس أخضر بنقش دهبي (نفس شكل كارت الأسبوع)
+function FancyHead({ icon, title, sub, children }){
+  return (
+    <div className="relative bg-leaf-deep text-cream px-4 md:px-8 pt-5 pb-5">
+      <div className="absolute inset-0 opacity-[.10] pointer-events-none" style={{backgroundImage:STAR_PATTERN, backgroundSize:'56px 56px'}}/>
+      <div className="relative flex items-center gap-3">
+        <span className="w-10 h-10 rounded-full bg-[#E0B95A] text-leaf-deep flex items-center justify-center shrink-0 shadow"><Icon name={icon} className="w-5 h-5"/></span>
+        <div><h2 className="font-bold text-base md:text-lg">{title}</h2>{sub && <p className="text-xs opacity-75">{sub}</p>}</div>
+      </div>
+      {children}
+    </div>
+  );
+}
 function SeasonAnalytics({ data, db, ws, setWs }){
   const a = computeAnalytics(data, db);
   const pct = r => r===null ? '—' : LRI + Math.round(r*100) + '٪' + PDI;
+  const good = '#CFF0D8', bad = '#F8C2B0';
   const kpis = [
-    { label:'هامش الربح', value: pct(a.margin), tone: a.margin===null ? '' : a.margin>=0 ? 'text-leaf-deep' : 'text-rust', sub:'من كل ١٠٠ جنيه مبيعات' },
-    { label:'متوسط ربح الأسبوع', value: a.avgWeekProfit===null ? '—' : num(a.avgWeekProfit), tone: (a.avgWeekProfit||0)>=0 ? 'text-leaf-deep' : 'text-rust', sub:'جنيه — من غير تمن العدة' },
+    { label:'هامش الربح', value: pct(a.margin), color: a.margin===null ? '' : a.margin>=0 ? good : bad, sub:'من كل ١٠٠ جنيه مبيعات' },
+    { label:'متوسط ربح الأسبوع', value: a.avgWeekProfit===null ? '—' : num(a.avgWeekProfit), color: (a.avgWeekProfit||0)>=0 ? good : bad, sub:'جنيه' },
     { label:'متوسط سعر بيع الكيلو', value: a.pricePerKilo===null ? '—' : num(a.pricePerKilo), sub:'جنيه' },
-    { label:'تكلفة الكيلو المتباع', value: a.costPerKilo===null ? '—' : num(a.costPerKilo), tone: a.costPerKilo!==null && a.pricePerKilo!==null && a.costPerKilo>a.pricePerKilo ? 'text-rust' : '', sub:'كل المصاريف ÷ الكيلو' },
+    { label:'تكلفة الكيلو المتباع', value: a.costPerKilo===null ? '—' : num(a.costPerKilo), color: a.costPerKilo!==null && a.pricePerKilo!==null && a.costPerKilo>a.pricePerKilo ? bad : '', sub:'كل المصاريف ÷ الكيلو' },
   ];
-  const TopList = ({title, list, tone}) => (
-    <div>
-      <h4 className="text-sm font-bold text-ink mb-3">{title}</h4>
-      {!list.length ? <p className="text-sm text-ink/55">—</p> : (
-        <ol className="space-y-2">{list.map((x,i)=>(
-          <li key={i} className="text-sm">
-            <div className="flex justify-between gap-3"><span className="truncate">{x.name}</span><span className="num font-bold whitespace-nowrap">{num(x.total)} <span className="text-xs font-normal text-ink/55">{pct(x.share)}</span></span></div>
-            <div className="h-1.5 bg-cream rounded-full mt-1 overflow-hidden"><div className={`h-full rounded-full ${tone}`} style={{width:(x.share*100)+'%'}}/></div>
-          </li>
-        ))}</ol>
-      )}
-    </div>
+  const TopList = ({list, color}) => !list.length ? <p className="text-sm text-ink/55">—</p> : (
+    <ol className="space-y-3">{list.map((x,i)=>(
+      <li key={i} className="flex items-center gap-3">
+        <span className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold shrink-0" style={{background:color+'22', color}}>{(x.name||'؟').trim()[0]}</span>
+        <span className="flex-1 min-w-0">
+          <span className="flex justify-between gap-3 text-sm"><span className="truncate font-bold text-ink/80">{x.name}</span><span className="num font-bold whitespace-nowrap">{num(x.total)}</span></span>
+          <span className="flex items-center gap-2 mt-1.5"><span className="flex-1 h-1.5 bg-cream rounded-full overflow-hidden"><span className="block h-full rounded-full" style={{width:(x.share*100)+'%', background:color}}/></span><span className="text-[11px] text-ink/50 num w-9 text-left">{pct(x.share)}</span></span>
+        </span>
+      </li>
+    ))}</ol>
   );
   return (
-    <section className="bg-white rounded-3xl p-6 md:p-8 space-y-8">
-      <div>
-        <h2 className="font-bold text-base md:text-lg text-ink">تحليلات الموسم</h2>
-        <p className="text-xs text-ink/60 mt-1">من أول الموسم لحد النهارده.</p>
-      </div>
-
-      <dl className="grid grid-cols-2 md:grid-cols-4 gap-5">
-        {kpis.map((k,i)=>(
-          <div key={i}><dt className="text-xs text-ink/60 mb-1">{k.label}</dt><dd className={`font-bold num text-xl ${k.tone||'text-ink'}`}>{k.value}</dd><dd className="text-xs text-ink/50">{k.sub}</dd></div>
-        ))}
-      </dl>
-
-      <div>
-        <h3 className="font-bold text-ink mb-4">صافي الربح أسبوع بأسبوع</h3>
-        <WeeklyProfitChart series={a.series} selected={ws} onSelect={setWs}/>
-        {(a.best || a.worst) && (
-          <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2 text-sm text-ink/75">
-            {a.best && <span>أحسن أسبوع: <button className="font-bold text-leaf-deep underline-offset-2 hover:underline" onClick={()=>setWs(a.best.weekStart)}>{getWeekRangeLabel(a.best.weekStart)}</button> <span className="num">({num(a.best.profit)})</span></span>}
-            {a.worst && <span>أضعف أسبوع: <button className="font-bold text-rust underline-offset-2 hover:underline" onClick={()=>setWs(a.worst.weekStart)}>{getWeekRangeLabel(a.worst.weekStart)}</button> <span className="num">({num(a.worst.profit)})</span></span>}
-          </div>
-        )}
-      </div>
-
-      <div>
-        <h3 className="font-bold text-ink mb-4">الفلوس بتروح فين؟</h3>
-        <CostDonut parts={a.costParts} total={a.totalCosts}/>
-      </div>
-
-      <div className="grid md:grid-cols-2 gap-8">
-        <TopList title="أكبر الزباين (مبيعات)" list={a.topCustomers} tone="bg-leaf-mid"/>
-        <TopList title="أكبر الموردين (جلابة ورصيف)" list={a.topSuppliers} tone="bg-rust/60"/>
+    <section className="bg-white rounded-3xl overflow-hidden shadow-card">
+      <FancyHead icon="trend" title="تحليلات الموسم" sub="من أول الموسم لحد النهارده">
+        <div className="relative grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3 mt-4">
+          {kpis.map((k,i)=>(
+            <div key={i} className="rounded-2xl bg-white/10 border border-white/15 px-3 py-3 backdrop-blur-[2px]">
+              <div className="text-[11px] md:text-xs opacity-80">{k.label}</div>
+              <div className="font-bold num text-lg md:text-xl mt-0.5" style={k.color?{color:k.color}:undefined}>{k.value}</div>
+              <div className="text-[10px] md:text-[11px] opacity-60">{k.sub}</div>
+            </div>
+          ))}
+        </div>
+      </FancyHead>
+      <div className="px-4 md:px-8 py-6 space-y-8">
+        <Block icon="trend" title="صافي الربح أسبوع بأسبوع">
+          <WeeklyProfitChart series={a.series} selected={ws} onSelect={setWs}/>
+          {(a.best || a.worst) && (
+            <div className="mt-4 flex flex-wrap gap-2 text-xs">
+              {a.best && <button onClick={()=>setWs(a.best.weekStart)} className="rounded-full bg-[#EAF5EE] text-[#23683F] px-3 py-1.5 font-bold">أحسن أسبوع: {getWeekRangeLabel(a.best.weekStart)} · <span className="num">{num(a.best.profit)}</span></button>}
+              {a.worst && <button onClick={()=>setWs(a.worst.weekStart)} className="rounded-full bg-[#F8E8E1] text-[#9E4A35] px-3 py-1.5 font-bold">أضعف أسبوع: {getWeekRangeLabel(a.worst.weekStart)} · <span className="num">{num(a.worst.profit)}</span></button>}
+            </div>
+          )}
+        </Block>
+        <div className="h-px bg-leaf-line/30"/>
+        <Block icon="wallet" title="الفلوس بتروح فين؟"><CostDonut parts={a.costParts} total={a.totalCosts}/></Block>
+        <div className="h-px bg-leaf-line/30"/>
+        <div className="grid md:grid-cols-2 gap-8">
+          <Block icon="receipt" title="أكبر الزباين"><TopList list={a.topCustomers} color="#2F7A50"/></Block>
+          <Block icon="truck" title="أكبر الموردين"><TopList list={a.topSuppliers} color="#9A6F2C"/></Block>
+        </div>
       </div>
     </section>
   );
@@ -4119,40 +4141,76 @@ function Dashboard({db, user, setUser, setPage}){
       {!empty && <SeasonAnalytics data={data} db={db} ws={ws} setWs={setWs}/>}
 
       <section>
-        <button onClick={()=>setShowDetails(v=>!v)} className="w-full flex items-center justify-center gap-2 text-sm font-bold text-leaf-mid py-2" aria-expanded={showDetails}>
-          {showDetails ? 'إخفاء التقارير' : 'تقارير أكتر: الوارد والمتباع، وتفاصيل كل قسم'}<span className="text-ink/40">{showDetails?'▲':'▼'}</span>
+        <button onClick={()=>setShowDetails(v=>!v)} aria-expanded={showDetails}
+          className="w-full flex items-center justify-center gap-2 text-sm font-bold text-leaf-deep bg-white border-2 border-leaf-line/60 hover:border-leaf-mid rounded-2xl py-3">
+          <Icon name="grid" className="w-4 h-4"/>{showDetails ? 'إخفاء التقارير' : 'تقارير أكتر: حركة الأسبوع، والموسم حسب كل قسم'}<span className={`transition ${showDetails?'rotate-180':''}`}>▾</span>
         </button>
-        {showDetails && (
+        {showDetails && (()=>{
+          const stages = [
+            { label:'وارد', value:flow.inKuz, unit:'كوز', icon:'in', c:'#9A6F2C', extra: flow.jalabTon ? '+ '+fmtNum(flow.jalabTon)+' طن' : null },
+            { label:'اتقشّر', value:flow.peeledTotal, unit:'قطعة', icon:'leaf', c:'#2F7A50' },
+            { label:'اتخرّط', value:flow.barrelsTotal, unit:'برميل', icon:'blade', c:'#1D5C58' },
+            { label:'اتباع', value:flow.soldKiloTotal, unit:'كيلو', icon:'receipt', c:'#17402A', extra: flow.soldGreenKuz ? '+ '+fmtNum(flow.soldGreenKuz)+' كوز أخضر' : null },
+          ];
+          const drop = yieldNow!==null && yieldPrev!==null && yieldNow < yieldPrev*0.85;
+          const GI = { factories:'receipt', jalaba:'truck', raseef:'truck', sakinaWorkers:'leaf', takhritFixed:'blade', banadeer:'blade', workers:'user', transport:'truck' };
+          return (
           <div className="space-y-6 mt-4">
-            <div className="bg-white rounded-3xl p-6 md:p-8">
-              <h3 className="font-bold text-ink mb-1">حركة الأسبوع</h3>
-              <p className="text-xs text-ink/60 mb-5">أسبوع {getWeekRangeLabel(ws)} — قارن الكيلو المتباع بالكوازين الواردة عشان تلاحظ الهالك.</p>
-              <dl className="grid grid-cols-2 md:grid-cols-4 gap-6">
-                <div><dt className="text-xs text-ink/60 mb-1">وارد</dt><dd className="font-bold num text-xl">{num(flow.inKuz)} <span className="text-sm font-normal text-ink/60">كوز</span></dd>{flow.jalabTon ? <dd className="text-xs text-ink/60 num">+ {fmtNum(flow.jalabTon)} طن</dd> : null}</div>
-                <div><dt className="text-xs text-ink/60 mb-1">اتقشّر</dt><dd className="font-bold num text-xl">{num(flow.peeledTotal)} <span className="text-sm font-normal text-ink/60">قطعة</span></dd></div>
-                <div><dt className="text-xs text-ink/60 mb-1">اتخرّط</dt><dd className="font-bold num text-xl">{num(flow.barrelsTotal)} <span className="text-sm font-normal text-ink/60">برميل</span></dd></div>
-                <div><dt className="text-xs text-ink/60 mb-1">اتباع</dt><dd className="font-bold num text-xl">{num(flow.soldKiloTotal)} <span className="text-sm font-normal text-ink/60">كيلو</span></dd>{flow.soldGreenKuz ? <dd className="text-xs text-ink/60 num">+ {fmtNum(flow.soldGreenKuz)} كوز أخضر</dd> : null}</div>
-              </dl>
-              <div className="mt-6 pt-4 border-t border-leaf-line/20 text-sm text-ink/75 flex flex-wrap gap-x-8 gap-y-2">
-                <span>كيلو متباع لكل كوز: <b className="num text-ink">{fmtRatio(yieldNow)}</b> <span className="text-ink/50">(اللي فات {fmtRatio(yieldPrev)})</span></span>
-                {yieldNow!==null && yieldPrev!==null && yieldNow < yieldPrev*0.85 && <span className="text-rust font-bold">الإنتاجية نزلت أكتر من ١٥٪ — راجع الوارد والهالك.</span>}
+            <div className="bg-white rounded-3xl overflow-hidden shadow-card">
+              <FancyHead icon="leaf" title="حركة الأسبوع" sub={'أسبوع '+getWeekRangeLabel(ws)+' — من الوارد لحد البيع'}/>
+              <div className="px-4 md:px-8 py-6 space-y-5">
+                <div className="grid grid-cols-2 md:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr] items-stretch gap-2 md:gap-3">
+                  {stages.map((st,i)=>(
+                    <React.Fragment key={st.label}>
+                      <div className="rounded-2xl p-3 md:p-4 border" style={{background:st.c+'12', borderColor:st.c+'33'}}>
+                        <div className="flex items-center gap-2"><span className="w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0" style={{background:st.c}}><Icon name={st.icon} className="w-4 h-4"/></span><span className="text-sm font-bold text-ink/75">{st.label}</span></div>
+                        <div className="mt-2 font-bold num text-xl" style={{color:st.c}}>{num(st.value)} <span className="text-xs font-normal text-ink/55">{st.unit}</span></div>
+                        {st.extra && <div className="text-[11px] text-ink/55 num">{st.extra}</div>}
+                      </div>
+                      {i<stages.length-1 && <div className="hidden md:flex items-center text-ink/30 text-xl">←</div>}
+                    </React.Fragment>
+                  ))}
+                </div>
+                <div className={`rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 ${drop?'bg-[#F8E8E1]':'bg-cream/70'}`}>
+                  <span className="text-sm text-ink/75">كيلو متباع لكل كوز: <b className="num text-ink text-base">{fmtRatio(yieldNow)}</b> <span className="text-ink/50 text-xs">(الأسبوع اللي فات {fmtRatio(yieldPrev)})</span></span>
+                  {drop && <span className="text-xs font-bold text-[#9E4A35]">الإنتاجية نزلت أكتر من ١٥٪ — راجع الوارد والهالك</span>}
+                </div>
               </div>
             </div>
 
-            <div className="bg-white rounded-3xl p-6 md:p-8">
-              <h3 className="font-bold text-ink mb-4">الموسم حسب كل قسم</h3>
-              <div className="overflow-x-auto"><table className="w-full text-sm">
-                <thead><tr className="text-xs text-ink/55"><th className="text-right py-2 font-normal">القسم</th><th className="text-right py-2 font-normal">القيمة</th><th className="text-right py-2 font-normal">المدفوع/الواصل</th><th className="text-right py-2 font-normal">ليك</th><th className="text-right py-2 font-normal">عليك</th></tr></thead>
-                <tbody>{OVERVIEW_GROUPS.map(x=>{ const r = g[x.key]; return (
-                  <tr key={x.key} className="border-t border-leaf-line/15"><td className="py-3">{x.label}</td><td className="py-3 num">{num(r.earned)}</td><td className="py-3 num">{num(r.paid)}</td><td className="py-3 num text-gold-dark">{r.owedToUs?num(r.owedToUs):'—'}</td><td className="py-3 num text-rust">{r.owedToThem?num(r.owedToThem):'—'}</td></tr>
+            <div className="bg-white rounded-3xl overflow-hidden shadow-card">
+              <FancyHead icon="grid" title="الموسم حسب كل قسم" sub="قيمة الشغل، واتدفع منها قد إيه، والباقي"/>
+              <ul className="divide-y divide-leaf-line/20">
+                {OVERVIEW_GROUPS.map(x=>{ const r = g[x.key]; const done = r.earned ? Math.min(1, r.paid / r.earned) : 0; const rec = x.direction==='receivable'; return (
+                  <li key={x.key} className="px-4 md:px-8 py-3.5 flex items-center gap-3">
+                    <span className="w-10 h-10 rounded-xl bg-leaf-pale text-leaf-deep flex items-center justify-center shrink-0"><Icon name={GI[x.key]||'grid'} className="w-5 h-5"/></span>
+                    <span className="flex-1 min-w-0">
+                      <span className="flex items-center justify-between gap-3"><span className="font-bold text-sm truncate">{x.label}</span><b className="num text-sm whitespace-nowrap">{num(r.earned)}</b></span>
+                      <span className="flex items-center gap-2 mt-1.5">
+                        <span className="flex-1 h-1.5 rounded-full bg-cream overflow-hidden"><span className="block h-full rounded-full bg-leaf-mid" style={{width:(done*100)+'%'}}/></span>
+                        <span className="text-[11px] text-ink/50 whitespace-nowrap">{rec?'اتحصّل':'اتدفع'} <span className="num">{fmtNum(r.paid)}</span></span>
+                      </span>
+                      <span className="flex flex-wrap gap-1.5 mt-1.5">
+                        {r.owedToUs > 0.005 && <span className="text-[11px] font-bold rounded-full bg-gold/15 text-gold-dark px-2 py-0.5">ليك <span className="num">{fmtNum(r.owedToUs)}</span></span>}
+                        {r.owedToThem > 0.005 && <span className="text-[11px] font-bold rounded-full bg-[#F8E8E1] text-[#9E4A35] px-2 py-0.5">عليك <span className="num">{fmtNum(r.owedToThem)}</span></span>}
+                        {r.owedToUs <= 0.005 && r.owedToThem <= 0.005 && <span className="text-[11px] font-bold rounded-full bg-leaf-pale text-leaf-mid px-2 py-0.5">خالص</span>}
+                      </span>
+                    </span>
+                  </li>
                 ); })}
-                <tr className="border-t border-leaf-line/15"><td className="py-3">المصاريف</td><td className="py-3 num">{num(o.expenses)}</td><td className="py-3 num">{num(o.expenses)}</td><td/><td/></tr>
-                <tr className="border-t border-leaf-line/15"><td className="py-3">المديونات</td><td/><td/><td/><td className="py-3 num text-rust">{num(o.debtsOutstanding)}</td></tr>
-                </tbody>
-              </table></div>
+                <li className="px-4 md:px-8 py-3.5 flex items-center gap-3">
+                  <span className="w-10 h-10 rounded-xl bg-leaf-pale text-leaf-deep flex items-center justify-center shrink-0"><Icon name="wallet" className="w-5 h-5"/></span>
+                  <span className="flex-1 font-bold text-sm">المصاريف</span><b className="num text-sm">{num(o.expenses)}</b>
+                </li>
+                <li className="px-4 md:px-8 py-3.5 flex items-center gap-3">
+                  <span className="w-10 h-10 rounded-xl bg-[#F8E8E1] text-[#9E4A35] flex items-center justify-center shrink-0"><Icon name="debt" className="w-5 h-5"/></span>
+                  <span className="flex-1 font-bold text-sm">المديونات اللي عليك</span><b className="num text-sm text-[#9E4A35]">{num(o.debtsOutstanding)}</b>
+                </li>
+              </ul>
             </div>
           </div>
-        )}
+          );
+        })()}
       </section>
     </div>
   );
