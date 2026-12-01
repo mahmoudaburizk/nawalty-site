@@ -2121,9 +2121,26 @@ function SheetField({ field, value, onChange, invalid, placeholder }){
   return (
     <div>
       <div className="text-sm font-bold text-ink/80 mb-1.5">{label}{field.required && <span className="text-rust"> *</span>}</div>
-      {field.type==='select' && field.options.length <= 8
+      {field.type==='select' && field.customOption
+        ? <CustomChoice field={field} value={value} onChange={onChange} label={label} invalid={invalid}/>
+        : field.type==='select' && field.options.length <= 8
         ? <ChoiceChips options={field.options} value={value} onChange={onChange} label={label}/>
         : <FieldInput field={{...field, placeholder: placeholder || field.placeholder}} value={value} onChange={onChange} invalid={invalid}/>}
+    </div>
+  );
+}
+// اختيار بالزراير + «مكان آخر» بيفتح خانة تكتب فيها الاسم بنفسك
+function CustomChoice({ field, value, onChange, label, invalid }){
+  const custom = field.customOption;
+  const base = field.options.filter(o=>o!==custom);
+  const isCustom = !!value && !base.includes(value) && value!==custom;
+  const [typing,setTyping] = useState(isCustom || value===custom);
+  return (
+    <div className="space-y-2">
+      <ChoiceChips options={[...base, custom]} value={typing ? custom : value} label={label}
+        onChange={v=>{ if(v===custom){ setTyping(true); onChange(isCustom ? value : ''); } else { setTyping(false); onChange(v); } }}/>
+      {typing && <input autoFocus value={value===custom ? '' : (value||'')} onChange={e=>onChange(e.target.value)} placeholder="اكتب اسم المكان"
+        className={`w-full rounded-lg border ${invalid?'border-rust ring-2 ring-rust/30':'border-leaf-line'} px-3 py-2.5 text-sm`} aria-label={label+' — اسم المكان'}/>}
     </div>
   );
 }
@@ -2406,7 +2423,9 @@ function PersonAccount(props){
     const editing = sheet.row || null;
     const [form,setForm] = useState(()=> editing ? {...editing} : (Object.keys(entryForm).length ? entryForm : defaultEntryForm()));
     const [bad,setBad] = useState({});
-    const cols = (isFn ? entryColumns(form) : entryColumns).filter(c=> editing ? !c.formOnly : true);
+    const cols = (isFn ? entryColumns(form) : entryColumns).filter(c=> editing ? !c.formOnly : true).map(c=> c.customOption ? {...c,
+      // الأماكن اللي اتكتبت قبل كده بتظهر كاختيار جاهز
+      options: Array.from(new Set([...c.options.filter(o=>o!==c.customOption), ...people.flatMap(p=>p.entries.map(e=>e[c.key])).filter(v=>v && v!==c.customOption), c.customOption]))} : c);
     const setF = (k,v) => { const next = {...form, [k]:v}; setForm(isFn ? fixSelectValues(next, entryColumns(next)) : next); if(bad[k]) setBad({...bad,[k]:false}); };
     const preview = entryQty(form) > 0 ? calcEntryTotal(form, getPriceSetForDate(db, form.date), person) : null;
     const pricePh = c => {
@@ -2969,8 +2988,8 @@ function TransportSection({db, setDb}){
     try{ await apiFetch('/api/transport-routes/'+id, {method:'DELETE'}); syncRoutes(routes.filter(x=>x.id!==id)); }catch(e){ notify(e.message, {tone:'error'}); }
   }
   const entryColumns = [
-    {key:'fromLocation', label:'من', type:'select', options:locationOptions},
-    {key:'toLocation', label:'إلى', type:'select', options:locationOptions},
+    {key:'fromLocation', label:'من', type:'select', options:locationOptions, customOption:'مكان آخر'},
+    {key:'toLocation', label:'إلى', type:'select', options:locationOptions, customOption:'مكان آخر'},
     {key:'price', autoPrice:(f)=>transportRoutePrice(f, getPriceSetForDate(db, f.date||todayStr())), label:'سعر المشوار', formLabel:'سعر خاص (اختياري)', placeholder:'فاضي = سعر المشوار الثابت', type:'number', optional:true,
       render:(row)=>{ const t = calcTransportEntry(row, getPriceSetForDate(db,row.date)); if(isMissingPrice(row,t)) return <span className="text-rust font-bold">بدون سعر</span>; return <span className="num">{row.priceManual && priceTag('خاص','bg-gold/15 text-gold-dark')}{num(t)}</span>; },
       pdf:(row)=>{ const t = calcTransportEntry(row, getPriceSetForDate(db,row.date)); return isMissingPrice(row,t)?'بدون سعر':num(t); }},
