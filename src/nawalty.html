@@ -2079,7 +2079,14 @@ function Sheet({ title, onClose, children, footer }){
   }, []);
   return (
     <div className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true" onMouseDown={e=>{ if(e.target===e.currentTarget) onClose(); }}>
-      <div className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-card-hover max-h-[92vh] flex flex-col rise">
+      <div className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-card-hover max-h-[92vh] flex flex-col rise"
+        onKeyDown={e=>{
+          // Enter في أي خانة = دوسة على زرار الحفظ (data-enter) — ماعدا الخانات الكبيرة اللي بتاخد أكتر من سطر
+          if(e.key!=='Enter' || e.shiftKey || e.isComposing || e.nativeEvent.isComposing) return;
+          const t = e.target; if(!t || !['INPUT','SELECT'].includes(t.tagName) || ['button','submit','checkbox','radio'].includes(t.type)) return;
+          const btn = e.currentTarget.querySelector('[data-enter]');
+          if(btn && !btn.disabled){ e.preventDefault(); btn.click(); }
+        }}>
         <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b border-leaf-line/20">
           <h3 className="font-bold text-base text-ink truncate">{title}</h3>
           <button onClick={onClose} className="w-9 h-9 rounded-full hover:bg-cream text-ink/60 text-xl leading-none shrink-0" aria-label="قفل">×</button>
@@ -2226,7 +2233,7 @@ function RecordSheet({ title, fields, initial, onSave, onDelete, onClose, saveLa
   return (
     <Sheet title={title} onClose={onClose}
       footer={<div className="flex gap-2">
-        <button onClick={save} className="flex-1 bg-leaf-deep hover:bg-leaf-mid text-cream rounded-xl py-3 font-bold">{saveLabel}</button>
+        <button data-enter onClick={save} className="flex-1 bg-leaf-deep hover:bg-leaf-mid text-cream rounded-xl py-3 font-bold">{saveLabel}</button>
         {onDelete && <button onClick={()=>{ onClose(); onDelete(); }} className="px-4 rounded-xl border-2 border-rust/30 text-rust font-bold flex items-center gap-1.5"><Icon name="trash" className="w-4 h-4"/>مسح</button>}
       </div>}>
       {extra}
@@ -2422,7 +2429,7 @@ function PersonAccount(props){
             ? <div className="text-sm font-bold text-rust bg-rust/10 rounded-xl px-3 py-2">مفيش سعر للتاريخ ده — هتتسجل «بدون سعر»</div>
             : <div className="flex items-center justify-between bg-leaf-pale/50 rounded-xl px-4 py-2.5"><span className="text-sm text-ink/70">الإجمالي</span><b className="num text-leaf-deep text-lg">{money(preview)}</b></div>)}
           <div className="flex gap-2">
-            <button onClick={save} className="flex-1 bg-leaf-deep hover:bg-leaf-mid text-cream rounded-xl py-3 font-bold">{editing ? 'حفظ التعديل' : 'حفظ'}</button>
+            <button data-enter onClick={save} className="flex-1 bg-leaf-deep hover:bg-leaf-mid text-cream rounded-xl py-3 font-bold">{editing ? 'حفظ التعديل' : 'حفظ'}</button>
             {editing && <button onClick={()=>{ setSheet(null); removeEntry(editing.id); }} className="px-4 rounded-xl border-2 border-rust/30 text-rust font-bold flex items-center gap-1.5"><Icon name="trash" className="w-4 h-4"/>مسح</button>}
           </div>
         </div>}>
@@ -2447,7 +2454,7 @@ function PersonAccount(props){
     return (
       <Sheet title={(editing ? 'تعديل دفعة' : payAction) + ' — ' + person.name} onClose={()=>setSheet(null)}
         footer={<div className="flex gap-2">
-          <button onClick={save} className="flex-1 bg-gold hover:bg-gold-dark text-white rounded-xl py-3 font-bold">{editing ? 'حفظ التعديل' : 'حفظ الدفعة'}</button>
+          <button data-enter onClick={save} className="flex-1 bg-gold hover:bg-gold-dark text-white rounded-xl py-3 font-bold">{editing ? 'حفظ التعديل' : 'حفظ الدفعة'}</button>
           {editing && <button onClick={()=>{ setSheet(null); removePayment(editing.id); }} className="px-4 rounded-xl border-2 border-rust/30 text-rust font-bold flex items-center gap-1.5"><Icon name="trash" className="w-4 h-4"/>مسح</button>}
         </div>}>
         <div><div className="text-sm font-bold text-ink/80 mb-1.5">التاريخ</div><DateInput value={form.date} onChange={e=>setForm({...form, date:e.target.value})}/></div>
