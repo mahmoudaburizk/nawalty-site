@@ -1453,19 +1453,19 @@ function Topbar({title, setMobileOpen, setPage}){
 // التابات الموحدة لكل الصفحات: بتتحط تحت عنوان الصفحة على طول
 // items: [{key, label, short?, icon, hint?, count?}]
 function PageTabs({ items, value, onChange, compact=false }){
-  // compact: للتابات اللي جوه عمود ضيق (حساب شخص) — أيقونة صغيرة واسم مختصر إلا على الشاشات الواسعة جداً
+  // شريط تابات واحد (segmented): التاب المفتوحة أخضر غامق، والباقي هادي جوه نفس الشريط
   const full = compact ? 'hidden 2xl:inline' : 'hidden md:inline', shortCls = compact ? '2xl:hidden' : 'md:hidden';
   return (
-    <div className="grid gap-2 md:gap-3" style={{gridTemplateColumns:`repeat(${items.length}, minmax(0, 1fr))`}} role="tablist">
+    <div className="grid gap-1 p-1.5 bg-white rounded-2xl border border-leaf-line/40 shadow-card" style={{gridTemplateColumns:`repeat(${items.length}, minmax(0, 1fr))`}} role="tablist">
       {items.map(it=>{ const on = value===it.key; return (
         <button key={it.key} role="tab" aria-selected={on} onClick={()=>onChange(it.key)}
-          className={`rounded-2xl border-2 px-2 py-3 ${compact?'md:px-3 md:justify-center md:gap-2':'md:px-4 md:justify-start md:gap-3'} md:py-3.5 transition flex flex-col md:flex-row items-center gap-1 text-center md:text-right min-w-0 ${on?'bg-leaf-deep border-leaf-deep text-cream shadow-card':'bg-white border-leaf-bright/70 text-leaf-deep hover:border-leaf-mid hover:bg-leaf-pale/30'}`}>
-          {compact ? <Icon name={it.icon} className="w-5 h-5 shrink-0"/> : <span className={`w-9 h-9 md:w-10 md:h-10 rounded-xl flex items-center justify-center shrink-0 ${on?'bg-white/15':'bg-leaf-pale text-leaf-deep'}`}><Icon name={it.icon} className="w-5 h-5"/></span>}
-          <span className="min-w-0 md:flex-1">
-            <span className="block font-bold text-sm md:text-base leading-tight whitespace-nowrap truncate"><span className={full}>{it.label}</span><span className={shortCls}>{it.short||it.label}</span></span>
-            {it.hint && <span className={`hidden md:block text-xs mt-0.5 truncate ${on?'text-cream/75':'text-leaf-mid/80'}`}>{it.hint}</span>}
+          className={`relative rounded-xl px-2 py-2.5 md:py-3 transition flex flex-col md:flex-row items-center justify-center gap-1 md:gap-2 min-w-0 ${on?'bg-leaf-deep text-cream shadow-card':'text-ink/60 hover:text-leaf-deep hover:bg-leaf-pale/50'}`}>
+          <Icon name={it.icon} className={`w-[18px] h-[18px] shrink-0 ${on?'text-[#E0B95A]':''}`}/>
+          <span className="min-w-0 text-center">
+            <span className="block font-bold text-[13px] md:text-sm leading-tight whitespace-nowrap truncate"><span className={full}>{it.label}</span><span className={shortCls}>{it.short||it.label}</span></span>
+            {it.hint && !compact && <span className={`hidden lg:block text-[11px] mt-0.5 truncate font-normal ${on?'text-cream/70':'text-ink/45'}`}>{it.hint}</span>}
           </span>
-          {it.count!=null && <span className={`num text-xs font-bold rounded-full px-2 py-0.5 shrink-0 ${on?'bg-white/20 text-cream':'bg-leaf-pale text-leaf-deep'}`}>{it.count}</span>}
+          {it.count!=null && <span className={`num text-[10px] font-bold rounded-full min-w-[20px] px-1.5 py-0.5 shrink-0 absolute top-1.5 left-1.5 md:static ${on?'bg-[#E0B95A] text-leaf-deep':'bg-leaf-pale text-leaf-deep'}`}>{it.count}</span>}
         </button>
       ); })}
     </div>
@@ -2576,8 +2576,8 @@ function PersonAccount(props){
         {prodChips.length>0 && <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 sm:gap-2">{prodChips.map(([l,v])=><span key={l} className="text-[11px] sm:text-xs bg-white border border-leaf-line/40 rounded-xl sm:rounded-full px-2.5 py-1.5 leading-tight"><span className="block sm:inline text-ink/60">{l}<span className="hidden sm:inline">: </span></span><b className="num text-leaf-deep">{v}</b></span>)}</div>}
 
         <div className="grid grid-cols-2 gap-2 md:gap-3">
-          <button onClick={()=>setSheet({kind:'entry'})} className="bg-leaf-deep hover:bg-leaf-mid text-cream rounded-2xl py-3.5 font-bold flex items-center justify-center gap-2 shadow-card"><Icon name="plus" className="w-5 h-5"/>{addLabel||'إضافة عملية'}</button>
-          <button onClick={()=>setSheet({kind:'payment'})} className="bg-white border-2 border-gold/50 text-gold-dark rounded-2xl py-3.5 font-bold flex items-center justify-center gap-2"><Icon name="coin" className="w-5 h-5"/>{payAction}</button>
+          <button onClick={()=>setSheet({kind:'entry'})} className="bg-leaf-deep hover:bg-leaf-mid text-cream rounded-2xl py-3 px-4 font-bold flex items-center justify-center gap-2.5 shadow-card transition"><span className="w-7 h-7 rounded-full bg-[#E0B95A] text-leaf-deep flex items-center justify-center shrink-0"><Icon name="plus" className="w-4 h-4"/></span>{addLabel||'إضافة عملية'}</button>
+          <button onClick={()=>setSheet({kind:'payment'})} className="bg-[#FBF5E6] border border-gold/35 text-gold-dark rounded-2xl py-3 px-4 font-bold flex items-center justify-center gap-2.5 hover:brightness-[.98] transition"><span className="w-7 h-7 rounded-full bg-gold/15 flex items-center justify-center shrink-0"><Icon name="coin" className="w-4 h-4"/></span>{payAction}</button>
         </div>
 
         <PageTabs compact value={section} onChange={setSection} items={tabs}/>
@@ -2918,7 +2918,7 @@ function ExpensesPage({db, setDb}){
             <div className="bg-white rounded-2xl border border-leaf-line/30 p-3 md:p-4"><div className="text-xs text-ink/60 mb-1">مصاريف الأسبوع ده</div><div className="font-bold num text-lg text-gold-dark">{money(weekTotal)}</div></div>
           </div>
           {Object.keys(byCat).length>0 && <div className="flex flex-wrap gap-2">{Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([c,v])=><span key={c} className="text-xs bg-white border border-leaf-line/40 px-3 py-1.5 rounded-full"><span className="text-ink/60">{c}: </span><b className="num text-leaf-deep">{num(v)}</b></span>)}</div>}
-          <button onClick={()=>setSheet({})} className="w-full sm:w-auto bg-leaf-deep hover:bg-leaf-mid text-cream rounded-2xl px-6 py-3.5 font-bold flex items-center justify-center gap-2 shadow-card"><Icon name="plus" className="w-5 h-5"/>مصروف جديد</button>
+          <button onClick={()=>setSheet({})} className="w-full sm:w-auto bg-leaf-deep hover:bg-leaf-mid text-cream rounded-2xl px-6 py-3 font-bold flex items-center justify-center gap-2.5 shadow-card transition"><span className="w-7 h-7 rounded-full bg-[#E0B95A] text-leaf-deep flex items-center justify-center shrink-0"><Icon name="plus" className="w-4 h-4"/></span>مصروف جديد</button>
           <RecordList items={expenses} onOpen={x=>setSheet({row:x})} empty="لسه مفيش مصاريف — دوس «مصروف جديد»"
             weekTotal={items=>num(items.reduce((s,x)=>s+x.amount,0))}
             toRow={x=>({ main: catLabel(x)+(x.name ? ' — '+x.name : ''), amount: num(x.amount) })}/>
@@ -3096,8 +3096,8 @@ function PartnersSection(){
         ); })}
       </div>
       <div className="grid grid-cols-2 gap-2 md:gap-3">
-        <button onClick={()=>partnersList.length ? setSheet({}) : notify('ضيف شريك الأول', {tone:'error'})} className="bg-leaf-deep hover:bg-leaf-mid text-cream rounded-2xl py-3.5 font-bold flex items-center justify-center gap-2 shadow-card"><Icon name="plus" className="w-5 h-5"/>إيداع أو سحب</button>
-        <button onClick={()=>setSheet({partner:true})} className="bg-white border-2 border-leaf-line/60 text-leaf-deep rounded-2xl py-3.5 font-bold flex items-center justify-center gap-2"><Icon name="users" className="w-5 h-5"/>إضافة شريك</button>
+        <button onClick={()=>partnersList.length ? setSheet({}) : notify('ضيف شريك الأول', {tone:'error'})} className="bg-leaf-deep hover:bg-leaf-mid text-cream rounded-2xl py-3 px-4 font-bold flex items-center justify-center gap-2.5 shadow-card transition"><span className="w-7 h-7 rounded-full bg-[#E0B95A] text-leaf-deep flex items-center justify-center shrink-0"><Icon name="plus" className="w-4 h-4"/></span>إيداع أو سحب</button>
+        <button onClick={()=>setSheet({partner:true})} className="bg-white border border-leaf-line/60 text-leaf-deep rounded-2xl py-3 px-4 font-bold flex items-center justify-center gap-2.5 hover:bg-leaf-pale/40 transition"><span className="w-7 h-7 rounded-full bg-leaf-pale flex items-center justify-center shrink-0"><Icon name="users" className="w-4 h-4"/></span>إضافة شريك</button>
       </div>
       <RecordList items={partners} onOpen={x=>setSheet({row:x})} empty="لسه مفيش إيداع أو سحب"
         toRow={x=>({ main: nameOf(x.partnerId)+' — '+x.type, sub: x.reason, amount: (x.type==='إيداع'?'+':'−')+fmtNum(x.amount), cls: x.type==='إيداع'?'text-leaf-deep':'text-rust' })}/>
@@ -3165,7 +3165,7 @@ function DebtsPage(){
         <div className="bg-white rounded-2xl border border-leaf-line/30 p-3 md:p-4"><div className="text-xs text-ink/60 mb-1">إجمالي المستلف</div><div className="font-bold num text-lg">{money(debts.reduce((s,x)=>s+x.amount,0))}</div></div>
         <div className={`rounded-2xl p-3 md:p-4 ${totalOutstanding>0?'bg-rust text-white':'bg-white border border-leaf-line/30'}`}><div className="text-xs opacity-80 mb-1">الباقي عليك</div><div className="font-bold num text-lg">{money(totalOutstanding)}</div></div>
       </div>
-      <button onClick={()=>setSheet({})} className="w-full sm:w-auto bg-leaf-deep hover:bg-leaf-mid text-cream rounded-2xl px-6 py-3.5 font-bold flex items-center justify-center gap-2 shadow-card"><Icon name="plus" className="w-5 h-5"/>مديونية جديدة</button>
+      <button onClick={()=>setSheet({})} className="w-full sm:w-auto bg-leaf-deep hover:bg-leaf-mid text-cream rounded-2xl px-6 py-3 font-bold flex items-center justify-center gap-2.5 shadow-card transition"><span className="w-7 h-7 rounded-full bg-[#E0B95A] text-leaf-deep flex items-center justify-center shrink-0"><Icon name="plus" className="w-4 h-4"/></span>مديونية جديدة</button>
       <RecordList items={debts} byWeek={false} onOpen={x=>setSheet({row:x})} empty="لسه مفيش مديونيات"
         toRow={x=>{ const rem = x.amount - x.repaid; return { main: x.lender + (x.reason ? ' — '+x.reason : ''), sub: <>استلفت {fmtNum(x.amount)} · سددت {fmtNum(x.repaid)}</>, amount: rem>0.005 ? fmtNum(rem) : 'خالص', cls: rem>0.005 ? 'text-rust' : 'text-leaf-deep' }; }}/>
       {sheet && <RecordSheet title={sheet.row ? 'تعديل مديونية' : 'مديونية جديدة'} initial={sheet.row ? {...sheet.row} : {date:todayStr(), lender:'', amount:'', repaid:'', reason:''}}
