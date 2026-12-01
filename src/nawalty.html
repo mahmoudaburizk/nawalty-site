@@ -1547,13 +1547,21 @@ function MoneySummary({ o, onSaveCapital }){
     teal:   ['#1D5C58','#3E8F86','#DFEFEC'],
   };
   const items = [
-    { key:'net', label: net>=0?'الصافي لصالحك':'الصافي عليك', sub:'ليك − عليك', icon:'wallet', value:Math.abs(net), pal: net>=0?'teal':'clay' },
-    { key:'profit', label:'ربح الموسم', icon:'trend', value:o.seasonProfit, pal: o.seasonProfit>=0?'profit':'clay' },
-    { key:'cash', label:'السيولة دلوقتي', icon:'coin', value:o.cash, pal:'cash', cash:true },
-    { key:'in', label:'ليك عند الناس', icon:'in', value:o.receivables, pal:'gold' },
-    { key:'out', label:'عليك للناس', icon:'out', value:o.payables, pal:'clay' },
+    { key:'net', label:'الحساب الصافي', sub: net>=0 ? 'لصالحك' : 'عليك', icon:'wallet', value:Math.abs(net), pal: net>=0?'teal':'clay' },
+    { key:'profit', label: o.seasonProfit>=0 ? 'مكسب الموسم' : 'خسارة الموسم', icon:'trend', value:Math.abs(o.seasonProfit), pal: o.seasonProfit>=0?'profit':'clay' },
+    { key:'cash', label:'الفلوس اللي معاك', icon:'coin', value:o.cash, pal:'cash', cash:true },
+    { key:'in', label:'فلوسك بره', sub:'عند الناس', icon:'in', value:o.receivables, pal:'gold' },
+    { key:'out', label:'فلوس الناس عندك', icon:'out', value:o.payables, pal:'clay' },
   ];
-  const go = i => setActive(Math.max(0, Math.min(items.length-1, i)));
+  // بتتقلب لوحدها كل ٤ ثواني، وبتقف وإنت بتتعامل معاها
+  const [paused,setPaused] = useState(false);
+  const pauseUntil = React.useRef(0);
+  const go = i => { setActive(((i % items.length) + items.length) % items.length); pauseUntil.current = Date.now() + 8000; };
+  useEffect(()=>{
+    if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const t = setInterval(()=>{ if(paused || editing || Date.now() < pauseUntil.current || document.hidden) return; setActive(a => (a + 1) % items.length); }, 4000);
+    return ()=>clearInterval(t);
+  }, [paused, editing]);
   const capital = (
     <div className="mt-2 pt-2 border-t border-white/20 text-sm" onClick={e=>e.stopPropagation()}>
       {editing ? (
@@ -1570,7 +1578,7 @@ function MoneySummary({ o, onSaveCapital }){
   );
   return (
     <section aria-label="ملخص الفلوس" className="overflow-hidden -mx-5 px-5 md:mx-0 md:px-0 -my-4 py-4">
-      <div className="relative h-[232px] lg:h-[272px] select-none" style={{perspective:'1200px'}}
+      <div className="relative h-[232px] lg:h-[272px] select-none" style={{perspective:'1200px'}} onMouseEnter={()=>setPaused(true)} onMouseLeave={()=>setPaused(false)}
         onTouchStart={e=>{ touch.current = e.touches[0].clientX; }}
         onTouchEnd={e=>{ if(touch.current===null) return; const dx = e.changedTouches[0].clientX - touch.current; touch.current = null; if(Math.abs(dx) > 40) go(active + (dx > 0 ? 1 : -1)); }}
         onKeyDown={e=>{ if(e.key==='ArrowLeft') go(active+1); if(e.key==='ArrowRight') go(active-1); }} tabIndex={0}>
