@@ -1143,10 +1143,10 @@ function pdfDocShell(innerHtml){
   <div style="direction:rtl; font-family:'IBM Plex Sans Arabic',sans-serif; width:760px; background:#fff; color:#1F2E25;">
     <div style="position:relative; width:760px; height:237px; overflow:hidden;">
       <img src="${PDF_HEADER_IMG}" style="position:absolute; top:0; left:0; width:760px; height:237px; display:block;"/>
-      <div style="position:absolute; top:0; bottom:0; right:34px; width:380px; display:flex; flex-direction:column; justify-content:center; align-items:flex-start;">
-        <div style="background:#17402A; color:#F3D98B; font-size:12px; font-weight:800; border-radius:999px; padding:3px 14px;">كشف حساب</div>
-        <div style="color:#17402A; font-size:34px; font-weight:900; margin-top:8px; line-height:1.3;">${escHtml(pdfOwnerTitle())}</div>
-        <div style="color:#2F5E3E; font-size:13px; margin-top:2px;">تجارة وتصنيع الخرشوف — ${formatDateWithDay(todayStr())}</div>
+      <div style="position:absolute; top:0; bottom:0; right:36px; width:390px; display:flex; flex-direction:column; justify-content:center; align-items:flex-start; text-align:right;">
+        <div style="background:#17402A; color:#F3D98B; font-size:12px; font-weight:600; border-radius:999px; padding:2px 14px 4px; line-height:1.6;">كشف حساب</div>
+        <div style="font-family:Lalezar,'IBM Plex Sans Arabic',sans-serif; font-weight:400; color:#17402A; font-size:44px; line-height:1.5; margin-top:6px;">${escHtml(pdfOwnerTitle())}</div>
+        <div style="color:#2F5E3E; font-size:13px; font-weight:500; margin-top:10px;">تجارة وتصنيع الخرشوف · ${formatDateWithDay(todayStr())}</div>
       </div>
     </div>
     <div style="height:4px; background:#17402A;"></div>
@@ -1160,9 +1160,9 @@ function pdfDocShell(innerHtml){
 function escHtml(v){ return String(v===undefined||v===null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 // جدول بسيط بخطوط دهبي، وفوقه عنوان اختياري
 function pdfTable(headers, rows, title, count){
-  const th = headers.map(h=>`<th style="text-align:right; padding:9px 10px; color:#8A6422; font-size:12px; font-weight:800; border-bottom:2px solid #C9A24A;">${escHtml(h)}</th>`).join('');
-  const trs = rows.map(r=>`<tr>${r.map((c,j)=>`<td style="padding:9px 10px; font-size:13px; border-bottom:1px solid #EEE7D6; ${j===r.length-1?'font-weight:800; color:#17402A;':''}">${escHtml(c)}</td>`).join('')}</tr>`).join('');
-  const head = title ? `<div style="font-size:15px; font-weight:900; color:#17402A; margin-bottom:2px;">${escHtml(title)}${count!=null?` <span style="color:#C9A24A;">(${count})</span>`:''}</div>` : '';
+  const th = headers.map((h,j)=>`<th style="text-align:${j?'center':'right'}; padding:9px 10px; color:#8A6422; font-size:12px; font-weight:700; border-bottom:2px solid #C9A24A;">${escHtml(h)}</th>`).join('');
+  const trs = rows.map(r=>`<tr>${r.map((c,j)=>`<td style="text-align:${j?'center':'right'}; padding:9px 10px; font-size:13px; border-bottom:1px solid #EEE7D6; ${j===r.length-1?'font-weight:700; color:#17402A;':''}">${escHtml(c)}</td>`).join('')}</tr>`).join('');
+  const head = title ? `<div style="font-size:15px; font-weight:700; color:#17402A; margin-bottom:2px;">${escHtml(title)}${count!=null?` <span style="color:#C9A24A;">(${count})</span>`:''}</div>` : '';
   return `<div style="margin:0 0 22px;">${head}<table style="width:100%; border-collapse:collapse;"><thead><tr>${th}</tr></thead><tbody>${trs||`<tr><td colspan="${headers.length}" style="padding:16px; text-align:center; color:#999; font-size:12px;">لا توجد بيانات</td></tr>`}</tbody></table></div>`;
 }
 async function renderHtmlToPdf(innerHtml){
@@ -1173,6 +1173,7 @@ async function renderHtmlToPdf(innerHtml){
   let canvas, breaks, cssW, cssH;
   try{
     const target = container.firstElementChild;
+    try{ await Promise.all(['400 16px Lalezar','400 13px "IBM Plex Sans Arabic"','500 13px "IBM Plex Sans Arabic"','600 13px "IBM Plex Sans Arabic"','700 13px "IBM Plex Sans Arabic"'].map(f=>document.fonts.load(f, 'نوالة'))); await document.fonts.ready; }catch(e){}
     await Promise.all([...target.querySelectorAll('img')].map(im=>im.complete ? 0 : new Promise(r=>{ im.onload=im.onerror=r; })));
     const rect = target.getBoundingClientRect();
     cssW = rect.width; cssH = rect.height;
@@ -1952,7 +1953,7 @@ function buildStatementHtml({ person, personLabel, paymentsLabel, tableColumns, 
   const opening = before ? before.remaining : (parseFloat(p.openingBalance)||0);
   const finalBalance = opening + period.earned - period.paid;
   const bal = balanceInfo(finalBalance, direction);
-  const cell = (label, value, color, i) => `<div style="flex:1; padding:12px 8px; text-align:center; ${i?'border-right:1px solid #EEE7D6;':''}"><div style="font-size:11px; color:#777;">${escHtml(label)}</div><div style="font-size:20px; font-weight:900; color:${color}; margin-top:2px;">${num(value)}</div></div>`;
+  const cell = (label, value, color, i) => `<div style="flex:1; padding:12px 8px; text-align:center; ${i?'border-right:1px solid #EEE7D6;':''}"><div style="font-size:11px; color:#777;">${escHtml(label)}</div><div style="font-size:20px; font-weight:700; color:${color}; margin-top:2px;">${num(value)}</div></div>`;
   const rangeLabel = (from || to) ? `الفترة: من ${from?formatDateShort(from):'البداية'} إلى ${to?formatDateShort(to):'النهارده'}` : 'كشف شامل';
   const headers = ['التاريخ', ...tableColumns.map(c=>c.label), 'الإجمالي'];
   const rows = entries.slice().sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(e=>{
@@ -1978,7 +1979,7 @@ function buildStatementHtml({ person, personLabel, paymentsLabel, tableColumns, 
   const missingNote = period.missing ? `<div style="background:#FDECEA; color:#A12622; border-radius:10px; padding:10px 12px; font-size:12px; margin-bottom:12px;">فيه ${period.missing} عملية ملهاش سعر لسه — مش داخلة في الإجمالي.</div>` : '';
   return `
     <div style="display:flex; justify-content:space-between; align-items:flex-end; border-bottom:1px solid #EEE7D6; padding-bottom:12px; margin-bottom:16px;">
-      <div><div style="font-size:12px; color:#8A6422; font-weight:700;">${escHtml(personLabel)}</div><div style="font-size:24px; font-weight:900; color:#17402A;">${escHtml(p.name)}</div><div style="font-size:12px; color:#777;">${rangeLabel}</div></div>
+      <div><div style="font-size:12px; color:#8A6422; font-weight:700;">${escHtml(personLabel)}</div><div style="font-size:24px; font-weight:700; color:#17402A;">${escHtml(p.name)}</div><div style="font-size:12px; color:#777;">${rangeLabel}</div></div>
       <div style="text-align:left; font-size:12px; color:#777;">رقم الكشف<br/><b style="font-size:18px; color:#17402A;">${number}</b></div>
     </div>
     ${missingNote}
@@ -3099,8 +3100,8 @@ function PartnersSection(){
   function partnerStatementHtml(p){
     const txs = partners.filter(x=>x.partnerId===p.id).slice().sort((a,b)=>(a.date||'').localeCompare(b.date||''));
     const net = netOf(p.id);
-    return `<div style="border-bottom:1px solid #EEE7D6; padding-bottom:12px; margin-bottom:16px;"><div style="font-size:12px; color:#8A6422; font-weight:700;">شريك</div><div style="font-size:24px; font-weight:900; color:#17402A;">${escHtml(p.name)}</div></div>
-      <div style="background:${net>=0?'#19432B':'#C62828'}; color:#fff; border-radius:14px; padding:12px; text-align:center; margin-bottom:14px;"><div style="font-size:11px; opacity:.85;">صافي الإيداع والسحب</div><div style="font-weight:900; font-size:16px;">${num(net)}</div></div>
+    return `<div style="border-bottom:1px solid #EEE7D6; padding-bottom:12px; margin-bottom:16px;"><div style="font-size:12px; color:#8A6422; font-weight:700;">شريك</div><div style="font-size:24px; font-weight:700; color:#17402A;">${escHtml(p.name)}</div></div>
+      <div style="background:${net>=0?'#19432B':'#C62828'}; color:#fff; border-radius:14px; padding:12px; text-align:center; margin-bottom:14px;"><div style="font-size:11px; opacity:.85;">صافي الإيداع والسحب</div><div style="font-weight:700; font-size:16px;">${num(net)}</div></div>
       ${pdfTable(['التاريخ','النوع','المبلغ','السبب'], txs.map(x=>[formatDateWithDay(x.date), x.type, num(x.amount), x.reason||'—']), 'الإيداع والسحب', txs.length)}`;
   }
   const columns = [
