@@ -55,17 +55,11 @@ tailwind.config = {
     filter: drop-shadow(0 1px 0 rgba(255, 244, 200, .55)) drop-shadow(0 1px 1px rgba(90, 60, 5, .25));
     animation: goldShine 6s ease-in-out infinite;
   }
-  .verse-frame{
-    position: relative; text-align: center;
-    background: linear-gradient(180deg, #FFFCF1 0%, #FBF3DC 100%);
-    border: 2px solid #C9A04A; border-radius: 22px;
-    box-shadow: inset 0 0 0 5px #FFFCF1, inset 0 0 0 6px rgba(201,160,74,.55), 0 6px 18px rgba(120,84,10,.08);
-  }
-  .verse-frame::before, .verse-frame::after{
-    content: '◆'; position: absolute; top: 50%; transform: translateY(-50%);
-    color: #C9A04A; font-size: 12px; line-height: 1;
-  }
-  .verse-frame::before{ right: 14px; } .verse-frame::after{ left: 14px; }
+  /* زخرفة الآية: خط دهبي رفيع فوق وتحت ونجمة في النص */
+  .verse-rule{ display:flex; align-items:center; justify-content:center; gap:14px; color:#C9A04A; font-size:12px; line-height:1; }
+  .verse-rule::before, .verse-rule::after{ content:''; height:1px; flex:1; max-width:260px; }
+  .verse-rule::before{ background: linear-gradient(90deg, transparent, #C9A04A); }
+  .verse-rule::after{ background: linear-gradient(270deg, transparent, #C9A04A); }
   @keyframes goldShine { 0%,100% { background-position: 100% 0; } 50% { background-position: 0% 0; } }
   @media (prefers-reduced-motion: reduce){ .gold-shine{ animation: none; background-position: 50% 0; } }
 
@@ -1475,8 +1469,10 @@ function PageTabs({ items, value, onChange, compact=false }){
 function VerseHeader({text, big=false}){
   if(!text) return null;
   return (
-    <div className={`verse-frame mb-4 md:mb-6 px-9 md:px-12 py-3 md:py-4 ${big?'md:py-6':''}`}>
-      <p className={`font-quran gold-shine leading-loose ${big?'text-2xl sm:text-3xl md:text-4xl':'text-xl sm:text-2xl md:text-3xl'}`} style={{textWrap:"balance"}}>{text}</p>
+    <div className={`text-center mb-4 md:mb-6 ${big?'md:py-2':''}`}>
+      <div className="verse-rule" aria-hidden="true">✦</div>
+      <p className={`font-quran gold-shine leading-loose py-1 md:py-2 ${big?'text-2xl sm:text-3xl md:text-4xl':'text-xl sm:text-2xl md:text-3xl'}`} style={{textWrap:"balance"}}>{text}</p>
+      <div className="verse-rule" aria-hidden="true">✦</div>
     </div>
   );
 }
