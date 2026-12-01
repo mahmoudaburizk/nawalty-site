@@ -110,6 +110,7 @@ tailwind.config = {
     box-shadow: 0 14px 30px -14px rgba(23,64,42,.38), inset 0 1px 0 #fff, inset 0 -3px 8px rgba(23,64,42,.07); }
   .lg-seg > .lg{ border-radius:20px; }
   @media (prefers-reduced-motion: reduce){ .lg, .lg:hover, .lg:active{ transition:none; transform:none; } }
+  .no-scrollbar{ scrollbar-width:none; } .no-scrollbar::-webkit-scrollbar{ display:none; }
 </style>
 </head>
 <body class="bg-cream text-ink">
@@ -2179,68 +2180,73 @@ function entrySummary(row, cols, person){
 
 /* ---------- لستة سجلات بسيطة + نافذة فورم عامة (المصاريف، الشركاء، المديونات…) ---------- */
 function dayParts(d){ if(!d) return null; const x = new Date(d+'T00:00:00'); if(isNaN(x.getTime())) return null; return { day: x.toLocaleDateString('ar-EG-u-nu-latn',{weekday:'long'}), dm: x.toLocaleDateString('ar-EG-u-nu-latn',{day:'numeric',month:'numeric'}) }; }
-// مربع رقم ملخص بأيقونة ولون
-function StatTile({ icon, tint, label, value }){
+// تابات بسيطة: خط تحت التاب المفتوحة
+function LineTabs({ items, value, onChange }){
   return (
-    <div className="bg-white rounded-2xl border border-leaf-line/30 p-3 md:p-4 relative overflow-hidden">
-      <span className="absolute top-0 right-0 left-0 h-1" style={{background:tint}}/>
-      <div className="flex items-center gap-2 mb-1.5"><span className="w-7 h-7 rounded-full flex items-center justify-center shrink-0" style={{background:tint+'1F', color:tint}}><Icon name={icon} className="w-3.5 h-3.5"/></span><span className="text-xs text-ink/60 truncate">{label}</span></div>
-      <div className="font-black num text-lg md:text-xl" style={{color: tint==='#A57B36' ? '#8A6422' : undefined}}>{value}</div>
+    <div className="flex gap-5 md:gap-7 border-b border-leaf-line/40 overflow-x-auto no-scrollbar" role="tablist">
+      {items.map(it=>{ const on = value===it.key; return (
+        <button key={it.key} role="tab" aria-selected={on} onClick={()=>onChange(it.key)}
+          className={`-mb-px pb-2.5 pt-1 border-b-2 whitespace-nowrap text-sm font-bold flex items-center gap-1.5 transition ${on?'border-leaf-deep text-leaf-deep':'border-transparent text-ink/50 hover:text-leaf-deep'}`}>
+          <span className="md:hidden">{it.short||it.label}</span><span className="hidden md:inline">{it.label}</span>
+          {it.count!=null && <span className={`num text-[11px] font-bold ${on?'text-gold-dark':'text-ink/40'}`}>{it.count}</span>}
+        </button>
+      ); })}
     </div>
   );
 }
-// كارت أسبوع: رأس أخضر غامق واضح يفصل كل أسبوع عن اللي بعده، وتحته العمليات كبلاطات
-function WeekBlock({ weekStart, label, qty, total, locked, children }){
-  const current = weekStart === getWeekStart(todayStr());
+// جدول دفتر: سطر لكل عملية، وسطر بيج لكل أسبوع فيه التاريخ والإجمالي
+// groups: [{key, label, qty, total, locked, current, rows:[{id, date, main, sub, amount, cls, missing, dim, onClick}]}]
+function LedgerTable({ groups, amountLabel='المبلغ' }){
   return (
-    <section className="rounded-3xl overflow-hidden shadow-card border border-leaf-line/30 bg-[#F6F3EA]">
-      <div className="relative bg-leaf-deep text-cream px-4 py-3">
-        <div className="absolute inset-0 opacity-[.09] pointer-events-none" style={{backgroundImage:STAR_PATTERN, backgroundSize:'48px 48px'}}/>
-        <div className="relative flex items-center gap-3">
-          <span className="w-9 h-9 rounded-full bg-[#E0B95A] text-leaf-deep flex items-center justify-center shrink-0"><Icon name="calendar" className="w-[18px] h-[18px]"/></span>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-bold text-[15px] num">أسبوع {label}</span>
-              {current && <span className="text-[10px] font-bold bg-[#E0B95A] text-leaf-deep rounded-full px-2 py-0.5">الأسبوع ده</span>}
-              {locked && <span className="text-[10px] font-bold bg-white/15 rounded-full px-2 py-0.5 flex items-center gap-1"><Icon name="lock" className="w-3 h-3"/>مقفول</span>}
-            </div>
-            {qty ? <div className="text-[11px] opacity-75 num">{qty}</div> : null}
-          </div>
-          {total!==undefined && total!==null && <div className="text-left shrink-0"><div className="text-[10px] opacity-70">الإجمالي</div><div className="font-black text-lg num text-[#F3D98B] leading-tight">{total}</div></div>}
+    <div className="bg-white rounded-2xl border border-leaf-line/40 overflow-hidden">
+      <div className="hidden md:grid grid-cols-[150px_1fr_150px] gap-3 px-5 py-2.5 text-xs text-ink/50 border-b border-leaf-line/30"><span>التاريخ</span><span>البيان</span><span className="text-left">{amountLabel}</span></div>
+      {groups.map(g=>(
+        <div key={g.key}>
+          {g.label && <div className="flex items-center justify-between gap-2 px-4 md:px-5 py-2 bg-[#F6F4EC] border-b border-[#ECE6D3] text-xs font-bold text-leaf-deep">
+            <span className="flex items-center gap-2 flex-wrap min-w-0">
+              <span className="num">{g.label}</span>
+              {g.qty ? <span className="font-normal text-ink/55 num">· {g.qty}</span> : null}
+              {g.current && <span className="bg-gold/20 text-gold-dark rounded-full px-2 py-0.5 text-[10px]">الأسبوع ده</span>}
+              {g.locked && <span className="flex items-center gap-1 text-ink/50 font-normal"><Icon name="lock" className="w-3 h-3"/>مقفول</span>}
+            </span>
+            {g.total!=null && <span className="num text-sm shrink-0">{g.total}</span>}
+          </div>}
+          <div className="divide-y divide-[#F0F0EA]">{g.rows.map(r=>{ const d = dayParts(r.date); return (
+            <button key={r.id} onClick={r.onClick} className={`w-full text-right grid grid-cols-[58px_1fr_auto] md:grid-cols-[150px_1fr_150px] items-center gap-3 px-4 md:px-5 py-3 hover:bg-cream/40 ${r.dim?'opacity-70':''}`}>
+              <span className="text-ink/60 text-xs md:text-sm leading-tight">{d ? <><span className="block md:inline md:ml-1">{d.day}</span><span className="block md:inline num font-bold md:font-normal text-ink/80 md:text-ink/60">{d.dm}</span></> : '—'}</span>
+              <span className="min-w-0"><span className="block font-bold text-sm truncate">{r.main}</span>{r.sub ? <span className="block text-xs text-ink/55 truncate">{r.sub}</span> : null}</span>
+              <span className="text-left">{r.missing
+                ? <span className="text-[11px] font-bold text-rust bg-rust/10 rounded-full px-2.5 py-1">بدون سعر</span>
+                : <span className={`font-bold num ${r.cls||'text-ink'}`}>{r.amount}</span>}</span>
+            </button>
+          ); })}</div>
         </div>
-      </div>
-      <div className="p-2.5 md:p-3 grid gap-2 md:grid-cols-2">{children}</div>
-    </section>
+      ))}
+    </div>
   );
 }
-// بلاطة عملية واحدة: تاريخ في مربع، الوصف، والمبلغ
-function EntryTile({ date, main, sub, amount, missing, amountCls, icon, onClick, dim }){
-  const d = dayParts(date);
+// يقسم لستة عمليات على الأسابيع بالشكل اللي LedgerTable عايزه
+function ledgerWeeks(items, toRow, extra){
+  const cur = getWeekStart(todayStr());
+  return groupByWeek(items).map(w=>({ key:w.weekStart, label:'أسبوع '+w.label, current: w.weekStart===cur, ...(extra ? extra(w) : {}), rows: w.items.map(toRow) }));
+}
+// سطر عملية لوحده (بيتحط جوه لستة divide-y)
+function RecordRow({ x, r, onOpen }){
+  const d = dayParts(x.date);
   return (
-    <button onClick={onClick} className={`w-full text-right bg-white rounded-2xl border border-leaf-line/25 px-3 py-2.5 flex items-center gap-3 hover:border-leaf-mid/50 hover:shadow-card transition ${dim?'opacity-75':''}`}>
-      {d && <span className="w-12 h-12 shrink-0 rounded-xl bg-leaf-pale/70 text-leaf-deep flex flex-col items-center justify-center leading-tight"><span className="text-[10px] text-leaf-deep/70">{d.day}</span><span className="text-sm font-black num">{d.dm}</span></span>}
-      {icon && <span className="w-9 h-9 rounded-full bg-leaf-pale text-leaf-deep flex items-center justify-center shrink-0"><Icon name={icon} className="w-4 h-4"/></span>}
-      <span className="flex-1 min-w-0"><span className="block font-bold text-sm truncate">{main}</span>{sub ? <span className="block text-xs text-ink/55 truncate mt-0.5">{sub}</span> : null}</span>
-      <span className="shrink-0">{missing
-        ? <span className="text-[11px] font-bold text-rust bg-rust/10 rounded-full px-2.5 py-1">بدون سعر</span>
-        : <span className={`font-bold num text-[15px] ${amountCls||'text-ink'}`}>{amount}</span>}</span>
+    <button onClick={()=>onOpen(x)} className="w-full text-right flex items-center gap-3 px-4 py-3 hover:bg-cream/40">
+      {d && <span className="w-14 shrink-0 text-ink/60 text-xs leading-tight"><span className="block">{d.day}</span><span className="block num font-bold text-ink/80">{d.dm}</span></span>}
+      <span className="flex-1 min-w-0"><span className="block font-bold text-sm truncate">{r.main}</span>{r.sub ? <span className="block text-xs text-ink/55 truncate">{r.sub}</span> : null}</span>
+      <span className={`shrink-0 font-bold num ${r.cls||'text-ink'}`}>{r.amount}</span>
     </button>
   );
-}
-function RecordRow({ x, r, onOpen }){
-  return <EntryTile date={x.date} main={r.main} sub={r.sub} amount={r.amount} amountCls={r.cls} icon={r.icon} onClick={()=>onOpen(x)}/>;
 }
 function RecordList({ items, toRow, onOpen, byWeek=true, empty, weekTotal }){
   if(!items.length) return <div className="bg-white rounded-2xl border border-leaf-line/30 p-10 text-center text-ink/60">{empty}</div>;
   const sorted = items.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-  if(!byWeek) return <div className="grid gap-2 md:grid-cols-2">{sorted.map(x=><RecordRow key={x.id} x={x} r={toRow(x)} onOpen={onOpen}/>)}</div>;
-  return (
-    <div className="space-y-5">{groupByWeek(sorted).map(w=>(
-      <WeekBlock key={w.weekStart} weekStart={w.weekStart} label={w.label} total={weekTotal ? weekTotal(w.items) : null}>
-        {w.items.map(x=><RecordRow key={x.id} x={x} r={toRow(x)} onOpen={onOpen}/>)}
-      </WeekBlock>
-    ))}</div>
-  );
+  const row = x => { const r = toRow(x); return { id:x.id, date:x.date, main:r.main, sub:r.sub, amount:r.amount, cls:r.cls, onClick:()=>onOpen(x) }; };
+  const groups = byWeek ? ledgerWeeks(sorted, row, w=>({ total: weekTotal ? weekTotal(w.items) : null })) : [{ key:'all', rows: sorted.map(row) }];
+  return <LedgerTable groups={groups}/>;
 }
 // fields: [{key,label,type:'date'|'number'|'text'|'select', options, required, placeholder, showIf(form)}]
 function RecordSheet({ title, fields, initial, onSave, onDelete, onClose, saveLabel='حفظ', extra }){
@@ -2570,26 +2576,17 @@ function PersonAccount(props){
     <div className={hideHeader?'':'p-4 md:p-8'}>
       {header}
       <div className="space-y-4 md:space-y-5">
-        <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div className="flex items-start gap-2 min-w-0">
-            <button onClick={()=>{ setSelected(null); setMenuOpen(false); setShowPeriod(false); }} className="w-10 h-10 rounded-full bg-white border border-leaf-line/50 text-leaf-deep flex items-center justify-center shrink-0 text-lg" aria-label={'رجوع لـ '+(title||'القائمة')}>→</button>
-            <div className="min-w-0">
-              <h2 className="text-2xl font-bold text-ink truncate">{person.name}</h2>
-              <div className="text-xs text-ink/55">{personLabel}{(from||to) && <> · فترة الكشف: {from?formatDateShort(from):'البداية'} ← {to?formatDateShort(to):'النهارده'}</>}</div>
-            </div>
+        <div className="bg-white rounded-2xl border border-leaf-line/40 p-4 md:p-5 flex items-center gap-3 md:gap-4 flex-wrap">
+          <button onClick={()=>{ setSelected(null); setMenuOpen(false); setShowPeriod(false); }} className="w-9 h-9 rounded-full border border-leaf-line/50 text-leaf-deep flex items-center justify-center shrink-0 hover:bg-leaf-pale/40" aria-label={'رجوع لـ '+(title||'القائمة')}>→</button>
+          <span className="hidden sm:flex w-12 h-12 rounded-full bg-leaf-pale text-leaf-deep font-bold text-xl items-center justify-center shrink-0">{(person.name||'؟').trim()[0]}</span>
+          <div className="flex-1 min-w-0">
+            <h2 className="text-2xl font-bold text-leaf-deep truncate">{person.name}</h2>
+            <div className="text-xs md:text-sm text-ink/55 num">{personLabel} · {person.entries.length} عملية · {person.payments.length} دفعة{(from||to) && <> · فترة الكشف: {from?formatDateShort(from):'البداية'} ← {to?formatDateShort(to):'النهارده'}</>}</div>
           </div>
-          <div className="flex items-center gap-2">
-            <button onClick={()=>downloadStatement(person)} className="text-xs px-3 py-2.5 rounded-xl border border-leaf-line/60 flex items-center gap-1.5 text-leaf-deep bg-white font-bold"><Icon name="download" className="w-4 h-4"/>كشف PDF</button>
-            <button onClick={()=>shareStatement(person)} className="text-xs px-3 py-2.5 rounded-xl border border-[#25D366]/40 flex items-center gap-1.5 text-[#128C7E] bg-white font-bold"><Icon name="whatsapp" className="w-4 h-4"/>واتساب</button>
-            <div className="relative">
-              <button onClick={()=>setMenuOpen(v=>!v)} className="p-2.5 rounded-xl border border-leaf-line/60 text-ink/70 bg-white" aria-label="خيارات أكتر" aria-expanded={menuOpen}><Icon name="dots" className="w-4 h-4"/></button>
-              {menuOpen && (
-                <div className="absolute left-0 mt-1 w-56 bg-white rounded-xl shadow-card-hover border border-leaf-line/40 z-20 overflow-hidden">
-                  <button onClick={()=>{ setShowPeriod(v=>!v); setMenuOpen(false); }} className="w-full text-right px-4 py-3 text-sm hover:bg-cream flex items-center gap-2"><Icon name="search" className="w-4 h-4"/>فترة الكشف</button>
-                  <button onClick={removePerson} className="w-full text-right px-4 py-3 text-sm text-rust hover:bg-rust/10 flex items-center gap-2"><Icon name="trash" className="w-4 h-4"/>حذف {personLabel} وكل حسابه</button>
-                </div>
-              )}
-            </div>
+          <div className="w-full md:w-auto text-right md:text-left border-t md:border-0 border-leaf-line/30 pt-3 md:pt-0">
+            <div className="text-xs text-ink/55">{b.amount===0 ? 'الحساب خالص' : (t.remaining>0 ? 'الباقي' : 'مدفوع زيادة')+' — '+b.text}</div>
+            <div className={`text-3xl font-bold num leading-tight ${b.amount===0?'text-leaf-deep':b.tone==='rust'?'text-rust':b.tone==='gold'?'text-gold-dark':'text-leaf-deep'}`}>{num(b.amount)}</div>
+            <div className="text-xs text-ink/55 num">{t.opening ? <>رصيد أول الموسم {num(t.opening)} · </> : null}{earnedLabel} {num(t.earned)} · {paidLabel} {num(t.paid)}</div>
           </div>
         </div>
         {showPeriod && <div className="flex items-center gap-2 flex-wrap text-xs bg-white rounded-xl border border-leaf-line/30 p-2.5">
@@ -2600,52 +2597,52 @@ function PersonAccount(props){
           {(from||to) && <button onClick={()=>{setFrom('');setTo('');}} className="text-leaf-mid underline">كل الفترة</button>}
         </div>}
 
-        <div className={`grid ${t.opening?'grid-cols-2 md:grid-cols-4':'grid-cols-3'} gap-2 md:gap-3`}>
-          {t.opening ? <StatTile icon="wallet" tint="#5B7F95" label="رصيد أول الموسم" value={num(t.opening)}/> : null}
-          <StatTile icon="receipt" tint="#2F7A50" label={earnedLabel} value={num(t.earned)}/>
-          <StatTile icon="coin" tint="#A57B36" label={paidLabel} value={num(t.paid)}/>
-          <div className={`relative overflow-hidden rounded-2xl p-3 md:p-4 text-white ${b.tone==='rust'?'bg-rust':b.tone==='gold'?'bg-gold':'bg-leaf-deep'}`}>
-            <div className="absolute inset-0 opacity-[.10] pointer-events-none" style={{backgroundImage:STAR_PATTERN, backgroundSize:'48px 48px'}}/>
-            <div className="relative"><div className="text-xs opacity-90 mb-1">{b.amount===0 ? 'خالص' : t.remaining>0 ? 'الباقي' : 'مدفوع زيادة'}</div><div className="font-black num text-lg md:text-xl">{num(b.amount)}</div><div className="text-[11px] opacity-85">{b.amount ? b.text : ''}</div></div>
-          </div>
-        </div>
-
         {t.missing > 0 && <div className="bg-rust/10 text-rust rounded-xl px-4 py-2.5 text-sm font-bold">فيه {t.missing} عملية ملهاش سعر — مش داخلة في الحساب. حط سعر من «التسعير»{showWeeklyPricing?' أو «التسعير الخاص»':''} أو اكتبه في العملية نفسها.</div>}
         {prodChips.length>0 && <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 sm:gap-2">{prodChips.map(([l,v])=><span key={l} className="text-[11px] sm:text-xs bg-white border border-leaf-line/40 rounded-xl sm:rounded-full px-2.5 py-1.5 leading-tight"><span className="block sm:inline text-ink/60">{l}<span className="hidden sm:inline">: </span></span><b className="num text-leaf-deep">{v}</b></span>)}</div>}
 
-        <div className="grid grid-cols-2 gap-2 md:gap-3">
-          <button onClick={()=>setSheet({kind:'entry'})} className="lg lg-green py-3 px-5 font-bold flex items-center justify-center gap-2.5"><span className="lg-ico"><Icon name="plus" className="w-4 h-4"/></span>{addLabel||'إضافة عملية'}</button>
-          <button onClick={()=>setSheet({kind:'payment'})} className="lg lg-gold py-3 px-5 font-bold flex items-center justify-center gap-2.5"><span className="lg-ico"><Icon name="coin" className="w-4 h-4"/></span>{payAction}</button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button onClick={()=>setSheet({kind:'entry'})} className="flex-1 sm:flex-none bg-leaf-deep hover:bg-leaf-mid text-cream rounded-xl px-4 py-2.5 font-bold text-sm flex items-center justify-center gap-1.5"><Icon name="plus" className="w-4 h-4"/>{addLabel||'إضافة عملية'}</button>
+          <button onClick={()=>setSheet({kind:'payment'})} className="flex-1 sm:flex-none bg-white border border-gold/50 text-gold-dark hover:bg-gold/5 rounded-xl px-4 py-2.5 font-bold text-sm flex items-center justify-center gap-1.5"><Icon name="coin" className="w-4 h-4"/>{payAction}</button>
+          <span className="hidden sm:block flex-1"></span>
+          <div className="w-full sm:w-auto flex items-center justify-end gap-1">
+            <button onClick={()=>downloadStatement(person)} className="text-sm px-3 py-2 rounded-lg text-leaf-deep hover:bg-leaf-pale/50 flex items-center gap-1.5 font-bold"><Icon name="download" className="w-4 h-4"/>كشف PDF</button>
+            <button onClick={()=>shareStatement(person)} className="text-sm px-3 py-2 rounded-lg text-[#128C7E] hover:bg-[#25D366]/10 flex items-center gap-1.5 font-bold"><Icon name="whatsapp" className="w-4 h-4"/>واتساب</button>
+            <div className="relative">
+              <button onClick={()=>setMenuOpen(v=>!v)} className="p-2 rounded-lg text-ink/60 hover:bg-leaf-pale/50" aria-label="خيارات أكتر" aria-expanded={menuOpen}><Icon name="dots" className="w-4 h-4"/></button>
+              {menuOpen && (
+                <div className="absolute left-0 mt-1 w-56 bg-white rounded-xl shadow-card-hover border border-leaf-line/40 z-20 overflow-hidden">
+                  <button onClick={()=>{ setShowPeriod(v=>!v); setMenuOpen(false); }} className="w-full text-right px-4 py-3 text-sm hover:bg-cream flex items-center gap-2"><Icon name="search" className="w-4 h-4"/>فترة الكشف</button>
+                  <button onClick={removePerson} className="w-full text-right px-4 py-3 text-sm text-rust hover:bg-rust/10 flex items-center gap-2"><Icon name="trash" className="w-4 h-4"/>حذف {personLabel} وكل حسابه</button>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
-        <PageTabs compact value={section} onChange={setSection} items={tabs}/>
+        <LineTabs value={section} onChange={setSection} items={tabs}/>
 
         {section==='entries' && (person.entries.length===0
           ? <div className="bg-white rounded-2xl border border-leaf-line/30 p-10 text-center text-ink/60">لسه مفيش عمليات — دوس «{addLabel||'إضافة عملية'}»</div>
-          : <div className="space-y-5">{weekGroups.map(week=>{
+          : <LedgerTable groups={weekGroups.map(week=>{
               const w = weeks.find(x=>x.weekStart===week.weekStart) || {earned:0};
               const locked = isWeekLocked(db, week.weekStart);
-              return (
-                <WeekBlock key={week.weekStart} weekStart={week.weekStart} label={week.label} locked={locked} qty={weeklyQtyText ? weeklyQtyText(week.items) : null} total={num(w.earned)}>
-                  {week.items.map(row=>{
-                    const tot = calcEntryTotal(row, getPriceSetForDate(db,row.date), person);
-                    const sm = entrySummary(row, rowColumnsFor(row), person);
-                    return <EntryTile key={row.id} date={row.date} dim={locked} onClick={()=>setSheet({kind:'entry', row})}
-                      main={sm.main} sub={sm.sub.length>0 ? sm.sub.map((x,i)=><React.Fragment key={i}>{i>0 && ' · '}{x}</React.Fragment>) : null}
-                      missing={isMissingPrice(row, tot)} amount={num(tot)}/>;
-                  })}
-                </WeekBlock>
-              );
-            })}</div>)}
+              return { key: week.weekStart, label: 'أسبوع '+week.label, current: week.weekStart===getWeekStart(todayStr()), locked,
+                qty: weeklyQtyText ? weeklyQtyText(week.items) : null, total: num(w.earned),
+                rows: week.items.map(row=>{
+                  const tot = calcEntryTotal(row, getPriceSetForDate(db,row.date), person);
+                  const sm = entrySummary(row, rowColumnsFor(row), person);
+                  return { id: row.id, date: row.date, dim: locked, onClick: ()=>setSheet({kind:'entry', row}),
+                    main: sm.main, sub: sm.sub.length>0 ? sm.sub.map((x,i)=><React.Fragment key={i}>{i>0 && ' · '}{x}</React.Fragment>) : null,
+                    missing: isMissingPrice(row, tot), amount: num(tot) };
+                }) };
+            })}/>)}
 
         {section==='payments' && (person.payments.length===0
           ? <div className="bg-white rounded-2xl border border-leaf-line/30 p-10 text-center text-ink/60">لسه مفيش دفعات — دوس «{payAction}»</div>
-          : <div className="grid gap-2 md:grid-cols-2">
-              {person.payments.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).map(x=>(
-                <EntryTile key={x.id} date={x.date} dim={isWeekLocked(db,x.date)} onClick={()=>setSheet({kind:'payment', row:x})}
-                  main={x.note || (direction==='receivable' ? 'دفعة واصلة' : 'دفعة')} amount={num(x.amount)} amountCls="text-gold-dark"/>
-              ))}
-            </div>)}
+          : <LedgerTable groups={ledgerWeeks(person.payments.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')), x=>({
+              id: x.id, date: x.date, dim: isWeekLocked(db,x.date), onClick: ()=>setSheet({kind:'payment', row:x}),
+              main: x.note || (direction==='receivable' ? 'دفعة واصلة' : 'دفعة'), amount: num(x.amount), cls: 'text-gold-dark' }),
+              w=>({ total: num(w.items.reduce((t,x)=>t+(parseFloat(x.amount)||0),0)) }))}/>)}
 
         {section==='weeks' && (
           <div className="bg-white rounded-2xl border border-leaf-line/30 p-4">
