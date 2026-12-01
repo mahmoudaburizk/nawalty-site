@@ -4047,31 +4047,74 @@ function Dashboard({db, user, setUser, setPage}){
 
       <MoneySummary o={o} weekProfit={computeOverview(data, db, user, getWeekStart(todayStr())).weekProfit} onSaveCapital={v=>saveNawala({capital:v})}/>
 
-      <section className="bg-white rounded-3xl p-6 md:p-8">
-        <div className="flex items-center justify-between gap-3 mb-6">
+      {(()=>{
+        const profit = o.weekProfit, prev = computeOverview(data, db, user, prevWs).weekProfit;
+        const sales = rows[0].value, costRows = rows.slice(1);
+        const COST = [['#A57B36','truck'],['#8C6D46','receipt'],['#2E6B42','users'],['#5B7F95','truck'],['#9E4A35','wallet']];
+        const delta = prev ? (profit - prev) / Math.abs(prev) : null;
+        const pct = v => sales ? Math.round(v / sales * 100) : 0;
+        return (
+      <section className="bg-white rounded-3xl overflow-hidden shadow-card">
+        <div className="relative bg-leaf-deep text-cream px-4 md:px-8 pt-4 pb-7">
+          <div className="absolute inset-0 opacity-[.10] pointer-events-none" style={{backgroundImage:STAR_PATTERN, backgroundSize:'56px 56px'}}/>
+          <div className="relative flex items-center justify-between gap-3">
           <div className="flex items-center gap-1">
-            <button onClick={()=>shiftWeek(-1)} className="h-9 px-2 rounded-full hover:bg-cream text-ink/60 flex items-center gap-1 whitespace-nowrap" aria-label="الأسبوع السابق"><span className="text-lg">‹</span><span className="text-xs font-bold"><span className="hidden sm:inline">الأسبوع </span>السابق</span></button>
-            <h2 className="font-bold text-base md:text-lg text-ink px-1 whitespace-nowrap"><span className="hidden sm:inline">أسبوع </span>{getWeekRangeLabel(ws)}</h2>
-            <button onClick={()=>shiftWeek(1)} className="h-9 px-2 rounded-full hover:bg-cream text-ink/60 flex items-center gap-1 whitespace-nowrap" aria-label="الأسبوع القادم"><span className="text-xs font-bold"><span className="hidden sm:inline">الأسبوع </span>القادم</span><span className="text-lg">›</span></button>
-            {!isThisWeek && <button onClick={()=>setWs(getWeekStart(todayStr()))} className="text-xs text-leaf-mid font-bold mr-2">الأسبوع ده</button>}
+            <button onClick={()=>shiftWeek(-1)} className="h-9 px-2 rounded-full hover:bg-white/10 text-cream/80 flex items-center gap-1 whitespace-nowrap" aria-label="الأسبوع السابق"><span className="text-lg">‹</span><span className="text-xs font-bold"><span className="hidden sm:inline">الأسبوع </span>السابق</span></button>
+            <h2 className="font-bold text-base md:text-lg text-cream px-1 whitespace-nowrap"><span className="hidden sm:inline">أسبوع </span>{getWeekRangeLabel(ws)}</h2>
+            <button onClick={()=>shiftWeek(1)} className="h-9 px-2 rounded-full hover:bg-white/10 text-cream/80 flex items-center gap-1 whitespace-nowrap" aria-label="الأسبوع القادم"><span className="text-xs font-bold"><span className="hidden sm:inline">الأسبوع </span>القادم</span><span className="text-lg">›</span></button>
+            {!isThisWeek && <button onClick={()=>setWs(getWeekStart(todayStr()))} className="text-xs text-[#F3DFA6] font-bold mr-2 underline underline-offset-2">الأسبوع ده</button>}
           </div>
-          <button onClick={sendWeekly} className="w-10 h-10 rounded-full text-[#128C7E] hover:bg-[#25D366]/10 flex items-center justify-center" aria-label="ابعت ملخص الأسبوع واتساب" title="ابعت ملخص الأسبوع واتساب"><Icon name="whatsapp" className="w-5 h-5"/></button>
+          <button onClick={sendWeekly} className="w-10 h-10 rounded-full bg-white text-[#128C7E] hover:bg-cream flex items-center justify-center shadow" aria-label="ابعت ملخص الأسبوع واتساب" title="ابعت ملخص الأسبوع واتساب"><Icon name="whatsapp" className="w-5 h-5"/></button>
+          </div>
+          <div className="relative text-center mt-5">
+            <div className="text-sm opacity-80">{profit>=0 ? 'صافي ربح الأسبوع' : 'صافي خسارة الأسبوع'}</div>
+            <div className={`font-display font-bold text-4xl md:text-5xl num mt-1 ${profit>=0?'text-white':'text-[#F4B9A8]'}`}>{num(Math.abs(profit))}<span className="text-base md:text-lg font-medium opacity-75 mr-2">جنيه</span></div>
+            {delta!==null && isFinite(delta) && Math.abs(profit-prev) > 0.5 && (
+              <div className={`inline-flex items-center gap-1 mt-3 text-xs font-bold rounded-full px-3 py-1 ${profit>=prev?'bg-[#4BAF62]/25 text-[#CFF0D8]':'bg-[#CF7A5C]/30 text-[#FBD6C8]'}`}>
+                <span>{profit>=prev?'▲':'▼'}</span><span className="num">{LRI+Math.abs(Math.round(delta*100))+'٪'+PDI}</span><span className="opacity-85">عن الأسبوع اللي فات</span>
+              </div>
+            )}
+          </div>
         </div>
 
-        <div className="text-center mb-7">
-          <div className="text-sm text-ink/60 mb-1">صافي ربح الأسبوع</div>
-          <div className={`font-display text-4xl md:text-5xl num ${o.weekProfit>=0?'text-leaf-deep':'text-rust'}`}>{money(o.weekProfit)}</div>
-        </div>
-
-        <dl className="divide-y divide-leaf-line/20">
-          {rows.map((r,i)=>(
-            <div key={i} className="flex items-center justify-between py-3">
-              <dt className="text-ink/75">{r.label}</dt>
-              <dd className={`font-bold num ${!r.value?'text-ink/40':r.sign==='+'?'text-leaf-mid':'text-ink'}`}>{r.value ? (r.sign==='-'?num(-r.value):num(r.value)) : '—'}</dd>
+        <div className="px-4 md:px-8 py-5 space-y-5">
+          {sales > 0 && (
+            <div>
+              <div className="flex items-center justify-between text-xs text-ink/55 mb-2"><span>المبيعات اتوزعت إزاي</span>{profit>0 && <span>المكسب <b className="num text-leaf-deep">{LRI+pct(profit)+'٪'+PDI}</b></span>}</div>
+              <div className="flex h-3 rounded-full overflow-hidden bg-cream gap-px">
+                {costRows.map((r,i)=> r.value>0 && <div key={i} title={r.label} style={{width: Math.min(100, r.value/sales*100)+'%', background: COST[i][0]}}/>)}
+                {profit>0 && <div title="المكسب" style={{width:(profit/sales*100)+'%', background:'#4BAF62'}}/>}
+              </div>
             </div>
-          ))}
-        </dl>
+          )}
+
+          <div className="flex items-center gap-3 rounded-2xl bg-[#EAF5EE] px-4 py-3">
+            <span className="w-10 h-10 rounded-xl bg-[#2E7D4F] text-white flex items-center justify-center shrink-0"><Icon name="in" className="w-5 h-5"/></span>
+            <span className="flex-1 font-bold text-ink/80">{rows[0].label}</span>
+            <b className="num text-lg text-[#23683F]">{sales ? num(sales) : '—'}</b>
+          </div>
+
+          <ul className="space-y-3">
+            {costRows.map((r,i)=>{ const [c,ic] = COST[i]; return (
+              <li key={i} className="flex items-center gap-3">
+                <span className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{background:c+'1F', color:c}}><Icon name={ic} className="w-5 h-5"/></span>
+                <span className="flex-1 min-w-0">
+                  <span className="flex items-center justify-between gap-3">
+                    <span className={`text-sm truncate ${r.value?'text-ink/80':'text-ink/45'}`}>{r.label}</span>
+                    <b className={`num text-sm whitespace-nowrap ${r.value?'text-ink':'text-ink/35'}`}>{r.value ? num(-r.value) : '—'}</b>
+                  </span>
+                  {r.value>0 && sales>0 && <span className="flex items-center gap-2 mt-1.5">
+                    <span className="flex-1 h-1.5 rounded-full bg-cream overflow-hidden"><span className="block h-full rounded-full" style={{width:Math.min(100,r.value/sales*100)+'%', background:c}}/></span>
+                    <span className="text-[11px] text-ink/50 num w-9 text-left">{LRI+pct(r.value)+'٪'+PDI}</span>
+                  </span>}
+                </span>
+              </li>
+            ); })}
+          </ul>
+        </div>
       </section>
+        );
+      })()}
 
       {!empty && <SeasonAnalytics data={data} db={db} ws={ws} setWs={setWs}/>}
 
