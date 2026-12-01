@@ -1533,7 +1533,9 @@ function WaveCard({ label, sub, icon, value, from, to, tint, children }){
   );
 }
 // ملخص الفلوس في الرئيسية — كروت ورا بعض: الكارت المختار قدام، والباقي وراه أصغر
-function MoneySummary({ o, onSaveCapital }){
+function MoneySummary({ o, onSaveCapital, weekProfit }){
+  // ربح الأسبوع ده دايماً (مش الأسبوع المختار تحت)
+  const thisWeek = getWeekStart(todayStr());
   const [editing,setEditing] = useState(false);
   const [val,setVal] = useState(o.capital);
   const [active,setActive] = useState(2);
@@ -1547,7 +1549,7 @@ function MoneySummary({ o, onSaveCapital }){
     teal:   ['#1D5C58','#3E8F86','#DFEFEC'],
   };
   const items = [
-    { key:'net', label:'صافي المركز المالي', sub: net>=0 ? 'لصالحك' : 'عليك', icon:'wallet', value:Math.abs(net), pal: net>=0?'teal':'clay' },
+    { key:'week', label: weekProfit>=0 ? 'صافي ربح الأسبوع ده' : 'صافي خسارة الأسبوع ده', sub: getWeekRangeLabel(thisWeek), icon:'receipt', value:Math.abs(weekProfit), pal: weekProfit>=0?'teal':'clay' },
     { key:'profit', label: o.seasonProfit>=0 ? 'صافي ربح الموسم' : 'صافي خسارة الموسم', icon:'trend', value:Math.abs(o.seasonProfit), pal: o.seasonProfit>=0?'profit':'clay' },
     { key:'cash', label:'الرصيد النقدي', icon:'coin', value:o.cash, pal:'cash', cash:true },
     { key:'in', label:'المستحقات لك', sub:'عند الغير', icon:'in', value:o.receivables, pal:'gold' },
@@ -4043,7 +4045,7 @@ function Dashboard({db, user, setUser, setPage}){
         </button>
       )}
 
-      <MoneySummary o={o} onSaveCapital={v=>saveNawala({capital:v})}/>
+      <MoneySummary o={o} weekProfit={computeOverview(data, db, user, getWeekStart(todayStr())).weekProfit} onSaveCapital={v=>saveNawala({capital:v})}/>
 
       <section className="bg-white rounded-3xl p-6 md:p-8">
         <div className="flex items-center justify-between gap-3 mb-6">
