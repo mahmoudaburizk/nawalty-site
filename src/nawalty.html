@@ -1136,62 +1136,64 @@ function pdfOwnerTitle(){
   if(!n) return 'نوالتي';
   return /^نوال(ة|ه)\s/.test(n) ? n : 'نوالة '+n;
 }
-// رسمة خرشوف بالخطوط: كوز كامل + كوز مقسوم نصين، وورا منهم بقعة خضرا فاتحة
+// كوز خرشوف واقعي: ورق متوزع حلزوني على شكل بيضاوي، بإضاءة من فوق الشمال وتدرج ألوان طبيعي
 function artichokeSvg(){
-  const ink = '#1F5A36', fill = '#D4F0D5', sw = 1.5;
-  const bract = (cx, y, a, h, lean) => {
-    const tx = cx + lean, ty = y - h;
-    return `<path d="M${cx-a} ${y} C${cx-a*1.05} ${y-h*0.55} ${tx-a*0.35} ${ty+h*0.18} ${tx} ${ty} C${tx+a*0.35} ${ty+h*0.18} ${cx+a*1.05} ${y-h*0.55} ${cx+a} ${y} C${cx+a*0.4} ${y+h*0.16} ${cx-a*0.4} ${y+h*0.16} ${cx-a} ${y}Z" fill="${fill}" stroke="${ink}" stroke-width="${sw}" stroke-linejoin="round"/>`
-         + `<path d="M${cx} ${y+1} Q${cx+lean*0.3} ${y-h*0.45} ${tx-lean*0.12} ${ty+h*0.22}" fill="none" stroke="${ink}" stroke-width=".7" opacity=".6"/>`;
-  };
-  // الكوز الكامل: ورق متداخل، الصفوف اللي تحت بتغطي اللي فوق
-  let whole = '';
-  const rows = [
-    {y:-28, xs:[-5,5], a:7, h:20},
-    {y:-16, xs:[-14,0,14], a:10, h:24},
-    {y:-2,  xs:[-21,-7,7,21], a:11, h:27},
-    {y:13,  xs:[-24,-8,8,24], a:12, h:28},
-    {y:27,  xs:[-17,0,17], a:13, h:26},
-    {y:38,  xs:[-8,8], a:12, h:20},
-  ];
-  rows.forEach(r=> r.xs.forEach(x=>{ whole += bract(x, r.y, r.a, r.h, x*0.18); }));
-  whole += `<path d="M-6 38 C-7 48 -6 56 -4 64 L4 64 C6 56 7 48 6 38" fill="${fill}" stroke="${ink}" stroke-width="${sw}"/><path d="M-1 42 L-1 61 M2 42 L2 61" stroke="${ink}" stroke-width=".6" opacity=".55"/><ellipse cx="0" cy="64" rx="4.2" ry="1.8" fill="${fill}" stroke="${ink}" stroke-width="1.3"/>`;
-  // الكوز المقسوم بالطول: ورق على الجنبين، شعر في النص، والقلب تحت
-  let half = '';
-  half += `<path d="M-8 40 C-34 30 -50 4 -46 -26 L-40 -34 L-36 -48 L-26 -52 L-18 -62 L-8 -60 L0 -68 L8 -60 L18 -62 L26 -52 L36 -48 L40 -34 L46 -26 C50 4 34 30 8 40 Z" fill="${fill}" stroke="${ink}" stroke-width="1.7" stroke-linejoin="round"/>`;
-  for(let i=0;i<4;i++){
-    const ox = 40 - i*7, oy = -30 - i*7, by = 34 - i*3, bx = 7 + i*1.5;
-    [-1,1].forEach(sg=>{ half += `<path d="M${sg*bx} ${by} C${sg*(ox+6)} ${by-14} ${sg*(ox+4)} ${oy+18} ${sg*(ox-2)} ${oy}" fill="none" stroke="${ink}" stroke-width="${i===0?1.2:0.9}" opacity="${1-i*0.12}"/>`; });
+  const hex = h => [1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+  const mix = (a,b,t) => { const A=hex(a),B=hex(b); return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*Math.max(0,Math.min(1,t))).toString(16).padStart(2,'0')).join(''); };
+  const R = 44, H = 52, N = 104, GA = 137.508*Math.PI/180;
+  const L = [-0.45,-0.6,0.66]; const ll = Math.hypot(...L); const LD = L.map(v=>v/ll);
+  const items = [];
+  for(let i=0;i<N;i++){
+    const u = i/(N-1);
+    const th = (12 + 140*Math.pow(u,0.8))*Math.PI/180;
+    const ph = i*GA;
+    const sx = Math.sin(th)*Math.cos(ph), sz = Math.sin(th)*Math.sin(ph), cy = -Math.cos(th);
+    if(sz < -0.18) continue;
+    // شكل الكوز: أعرض شوية تحت النص
+    const bulge = 0.84 + 0.22*(th/Math.PI);
+    const x = R*sx*bulge, y = H*cy*(cy<0?1.06:0.86) + 2, z = R*sz;
+    const tdx = -R*Math.cos(th)*Math.cos(ph), tdy = -H*Math.sin(th);
+    const ang = Math.atan2(tdx, -tdy)*180/Math.PI;
+    const n = [sx, cy*0.9, sz]; const nl = Math.hypot(...n);
+    const lit = Math.max(0, (n[0]*LD[0]+n[1]*LD[1]+n[2]*LD[2])/nl);
+    const facing = Math.max(0.08, sz);
+    const len = 11 + 17*Math.sin(th) + (th>1.9?3:0);
+    const w = (6 + 9*Math.sin(th)) * (0.42 + 0.58*facing);
+    const shade = 0.25 + 0.75*lit;
+    items.push({x,y,z,th,ang,len,w,shade,i});
   }
-  for(let k=0;k<23;k++){
-    const t = (-150 + k*(120/22))*Math.PI/180;
-    const r = 26 + (k%2)*4;
-    const ex = Math.cos(t)*r*0.75, ey = 6 + Math.sin(t)*r*1.35;
-    half += `<path d="M${(Math.cos(t)*6).toFixed(1)} 12 Q${(Math.cos(t)*r*0.3).toFixed(1)} ${(4+Math.sin(t)*r*0.5).toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" fill="none" stroke="${ink}" stroke-width="${k%4===0?1:0.65}" stroke-linecap="round"/>`;
-  }
-  half += `<path d="M-20 14 C-10 8 10 8 20 14 C16 26 8 32 0 33 C-8 32 -16 26 -20 14Z" fill="#B7E2BA" stroke="${ink}" stroke-width="1.3"/>`;
-  half += `<path d="M-8 40 C-8 52 -6 62 -5 72 L5 72 C6 62 8 52 8 40" fill="${fill}" stroke="${ink}" stroke-width="1.7"/><path d="M-2 42 L-2 69 M2 42 L2 69" stroke="${ink}" stroke-width=".6" opacity=".55"/><ellipse cx="0" cy="72" rx="5" ry="2.2" fill="${fill}" stroke="${ink}" stroke-width="1.4"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="520" height="320" viewBox="0 0 260 160">
-    <path d="M38 74 C30 34 78 14 118 26 C148 35 168 20 204 33 C244 48 242 100 216 122 C192 142 152 130 122 140 C82 152 46 122 38 74Z" fill="#BFE8C3"/>
-    <g transform="translate(84 90) rotate(-60)">${whole}</g>
-    <g transform="translate(178 74) rotate(56)">${half}</g>
-  </svg>`;
+  items.sort((a,b)=> a.th - b.th || a.z - b.z);
+  let defs = '', body = '';
+  items.forEach((b,k)=>{
+    const base = mix('#22361C', '#62804A', b.shade);
+    const mid  = mix('#2C4424', '#A3BC86', b.shade);
+    const tip  = mix('#3A2633', '#9A6E86', b.shade*0.9);
+    const id = 'g'+k;
+    defs += `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="-1" gradientUnits="objectBoundingBox"><stop offset="0" stop-color="${base}"/><stop offset=".62" stop-color="${mid}"/><stop offset=".9" stop-color="${mix(mid,tip,.6)}"/><stop offset="1" stop-color="${tip}"/></linearGradient>`;
+    const w = b.w, l = b.len;
+    const d = `M${-w} 0 C${-w*1.08} ${-l*0.42} ${-w*0.62} ${-l*0.82} ${-w*0.12} ${-l*0.96} L0 ${-l} L${w*0.12} ${-l*0.96} C${w*0.62} ${-l*0.82} ${w*1.08} ${-l*0.42} ${w} 0 Q0 ${l*0.12} ${-w} 0Z`;
+    body += `<g transform="translate(${b.x.toFixed(1)} ${b.y.toFixed(1)}) rotate(${b.ang.toFixed(1)})">`
+      + `<path d="${d}" fill="url(#${id})" stroke="${mix('#1A2A15','#3E5A2E',b.shade)}" stroke-width=".55" stroke-linejoin="round"/>`
+      + `<path d="M${-w*0.78} ${-l*0.18} C${-w*0.6} ${-l*0.62} ${-w*0.25} ${-l*0.86} 0 ${-l*0.95}" fill="none" stroke="#E9F2D8" stroke-width=".6" opacity="${(0.15+0.45*b.shade).toFixed(2)}"/>`
+      + `<path d="M0 ${-l*0.1} L0 ${-l*0.8}" stroke="${mix('#1A2A15','#53703C',b.shade)}" stroke-width=".5" opacity=".5"/>`
+      + `</g>`;
+  });
+  defs += `<linearGradient id="stem" x1="0" x2="1"><stop offset="0" stop-color="#8FAE6C"/><stop offset=".45" stop-color="#6B8A4C"/><stop offset="1" stop-color="#344F27"/></linearGradient>
+  <radialGradient id="cut" cx=".45" cy=".45" r=".6"><stop offset="0" stop-color="#E4EBC8"/><stop offset="1" stop-color="#B7C68F"/></radialGradient>
+  <radialGradient id="sh" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".35"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>`;
+  const stem = `<path d="M-10 40 C-11 58 -10 72 -9 84 L10 84 C10 72 11 58 10 40Z" fill="url(#stem)"/><path d="M-4 46 L-3.5 81 M1 46 L1.5 81 M5.5 46 L6 81" stroke="#2E4722" stroke-width=".6" opacity=".4"/><ellipse cx=".5" cy="84" rx="9.5" ry="3.2" fill="url(#cut)" stroke="#5E7A44" stroke-width=".6"/><circle cx="-2" cy="84" r="1" fill="#8FA56A"/><circle cx="3" cy="83.6" r=".8" fill="#8FA56A"/><circle cx="1" cy="85" r=".7" fill="#8FA56A"/>`;
+  const shadow = `<ellipse cx="4" cy="87" rx="42" ry="5" fill="url(#sh)"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="372" height="468" viewBox="-62 -64 124 156"><defs>${defs}</defs>${shadow}${stem}${body}</svg>`;
 }
 let PDF_ASSETS = null;
 async function pdfAssets(){
   if(PDF_ASSETS) return PDF_ASSETS;
-  const out = { grid:'', art:'' };
-  try{
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const g = c.getContext('2d'); g.fillStyle = '#DCF3DD'; g.fillRect(0,0,64,64);
-    g.strokeStyle = 'rgba(31,90,54,.16)'; g.lineWidth = 2; g.beginPath(); g.moveTo(0,1); g.lineTo(64,1); g.moveTo(1,0); g.lineTo(1,64); g.stroke();
-    out.grid = c.toDataURL('image/png');
-  }catch(e){}
+  const out = { art:'' };
   try{
     const img = new Image();
     await new Promise((res,rej)=>{ img.onload=res; img.onerror=rej; img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artichokeSvg()); });
-    const c = document.createElement('canvas'); c.width = 520; c.height = 320;
-    c.getContext('2d').drawImage(img,0,0,520,320);
+    const c = document.createElement('canvas'); c.width = 372; c.height = 468;
+    c.getContext('2d').drawImage(img,0,0,372,468);
     out.art = c.toDataURL('image/png');
   }catch(e){}
   PDF_ASSETS = out; return out;
@@ -1199,29 +1201,30 @@ async function pdfAssets(){
 function pdfDocShell(innerHtml, assets){
   const A = assets || {};
   return `
-  <div style="direction:rtl; font-family:'IBM Plex Sans Arabic',sans-serif; width:760px; background-color:#DCF3DD; ${A.grid?`background-image:url(${A.grid}); background-size:32px 32px;`:''} color:#1F2E25; padding:24px 30px 22px; box-sizing:border-box;">
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px;">
-      <div style="flex:1;">
-        <div style="display:inline-block; background:#17402A; color:#F3D98B; font-weight:900; font-size:12px; border-radius:999px; padding:4px 14px;">نوالتي · دفتر حسابات الخرشوف</div>
-        <div style="font-size:32px; font-weight:900; color:#17402A; margin-top:10px; line-height:1.25;">${escHtml(pdfOwnerTitle())}</div>
-        <div style="font-size:12px; color:#3D6144; margin-top:4px;">تجارة وتصنيع الخرشوف — تاريخ الإصدار: ${formatDateWithDay(todayStr())}</div>
+  <div style="direction:rtl; font-family:'IBM Plex Sans Arabic',sans-serif; width:760px; background:#fff; color:#1F2E25;">
+    <div style="background:#17402A; padding:20px 30px; display:flex; align-items:center; justify-content:space-between; gap:16px;">
+      <div>
+        <div style="color:#E0B95A; font-size:12px; font-weight:700;">كشف حساب</div>
+        <div style="color:#FBF6E8; font-size:30px; font-weight:900; margin-top:2px; line-height:1.3;">${escHtml(pdfOwnerTitle())}</div>
+        <div style="color:#FBF6E8; opacity:.72; font-size:12px; margin-top:2px;">تجارة وتصنيع الخرشوف — ${formatDateWithDay(todayStr())}</div>
       </div>
-      ${A.art ? `<img src="${A.art}" style="width:240px; height:148px; display:block;"/>` : ''}
+      ${A.art ? `<div style="width:118px; height:118px; border-radius:999px; background:#F4EFDD; border:3px solid #C9A24A; overflow:hidden; display:flex; align-items:center; justify-content:center; flex-shrink:0;"><img src="${A.art}" style="width:82px; height:103px; display:block; margin-top:6px;"/></div>` : ''}
     </div>
-    ${innerHtml}
-    <div style="margin-top:18px; padding-top:10px; border-top:1.5px dashed rgba(31,90,54,.35); display:flex; justify-content:space-between; font-size:11px; color:#3D6144;">
+    <div style="height:5px; background:#C9A24A;"></div>
+    <div style="padding:22px 30px 8px;">${innerHtml}</div>
+    <div style="margin:10px 30px 0; padding:12px 0 18px; border-top:1px solid #EEE7D6; display:flex; justify-content:space-between; font-size:11px; color:#8A8572;">
       <span>${escHtml(pdfOwnerTitle())}</span><span>اتعمل تلقائيًا بنظام نوالتي</span>
     </div>
   </div>`;
 }
 // منع الأسماء/الملاحظات اللي فيها رموز زي < > من تكسير الـ PDF
 function escHtml(v){ return String(v===undefined||v===null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-// جدول جوه كارت أبيض، وليه عنوان اختياري
+// جدول بسيط بخطوط دهبي، وفوقه عنوان اختياري
 function pdfTable(headers, rows, title, count){
-  const th = headers.map(h=>`<th style="background:#E3F3E3; color:#17402A; padding:9px 10px; font-size:12px; font-weight:800; text-align:right; border-bottom:1.5px solid #BFDFC1;">${escHtml(h)}</th>`).join('');
-  const trs = rows.map((r,i)=>`<tr style="background:${i%2?'#F6FBF5':'#FFFFFF'};">${r.map((c,j)=>`<td style="padding:8px 10px; font-size:13px; border-bottom:1px solid #EAF2EA; ${j===r.length-1?'font-weight:800; color:#17402A;':''}">${escHtml(c)}</td>`).join('')}</tr>`).join('');
-  const head = title ? `<div style="display:flex; align-items:center; gap:8px; padding:11px 14px; background:#17402A; color:#F6F1E1;"><span style="width:8px; height:8px; border-radius:99px; background:#E0B95A; display:inline-block;"></span><span style="font-size:14px; font-weight:800; flex:1;">${escHtml(title)}${count!=null?` <span style="color:#F3D98B; font-weight:700;">(${count})</span>`:''}</span></div>` : '';
-  return `<div style="background:#fff; border:1.5px solid #B9DDBB; border-radius:16px; overflow:hidden; margin:0 0 14px;">${head}<table style="width:100%; border-collapse:collapse;"><thead><tr>${th}</tr></thead><tbody>${trs||`<tr><td colspan="${headers.length}" style="padding:16px; text-align:center; color:#8A9A8E; font-size:12px;">لا توجد بيانات</td></tr>`}</tbody></table></div>`;
+  const th = headers.map(h=>`<th style="text-align:right; padding:9px 10px; color:#8A6422; font-size:12px; font-weight:800; border-bottom:2px solid #C9A24A;">${escHtml(h)}</th>`).join('');
+  const trs = rows.map(r=>`<tr>${r.map((c,j)=>`<td style="padding:9px 10px; font-size:13px; border-bottom:1px solid #EEE7D6; ${j===r.length-1?'font-weight:800; color:#17402A;':''}">${escHtml(c)}</td>`).join('')}</tr>`).join('');
+  const head = title ? `<div style="font-size:15px; font-weight:900; color:#17402A; margin-bottom:2px;">${escHtml(title)}${count!=null?` <span style="color:#C9A24A;">(${count})</span>`:''}</div>` : '';
+  return `<div style="margin:0 0 22px;">${head}<table style="width:100%; border-collapse:collapse;"><thead><tr>${th}</tr></thead><tbody>${trs||`<tr><td colspan="${headers.length}" style="padding:16px; text-align:center; color:#999; font-size:12px;">لا توجد بيانات</td></tr>`}</tbody></table></div>`;
 }
 async function renderHtmlToPdf(innerHtml){
   const assets = await pdfAssets();
@@ -1238,7 +1241,7 @@ async function renderHtmlToPdf(innerHtml){
     breaks = [...target.querySelectorAll('tr, table, div')].map(el=>el.getBoundingClientRect().bottom - rect.top).filter(b=>b>0).sort((a,b)=>a-b);
     // الكشوف الطويلة جدًا: نقلل الدقة عشان الصورة ماتعديش أقصى حجم يسمح بيه المتصفح
     const scale = Math.max(0.6, Math.min(2, 30000 / Math.max(cssH,1)));
-    canvas = await html2canvas(target, {scale, backgroundColor:'#DCF3DD', useCORS:true});
+    canvas = await html2canvas(target, {scale, backgroundColor:'#ffffff', useCORS:true});
   } finally {
     document.body.removeChild(container);
   }
@@ -1259,7 +1262,7 @@ async function renderHtmlToPdf(innerHtml){
     slice.width = canvas.width;
     slice.height = Math.ceil((end - start) * pxScale);
     const ctx = slice.getContext('2d');
-    ctx.fillStyle = '#DCF3DD'; ctx.fillRect(0,0,slice.width,slice.height);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,slice.width,slice.height);
     ctx.drawImage(canvas, 0, Math.floor(start*pxScale), canvas.width, slice.height, 0, 0, canvas.width, slice.height);
     if(!first) pdf.addPage();
     pdf.addImage(slice.toDataURL('image/png'), 'PNG', 0, 0, pageWidth, (end-start) * pageWidth / cssW);
@@ -2010,7 +2013,7 @@ function buildStatementHtml({ person, personLabel, paymentsLabel, tableColumns, 
   const opening = before ? before.remaining : (parseFloat(p.openingBalance)||0);
   const finalBalance = opening + period.earned - period.paid;
   const bal = balanceInfo(finalBalance, direction);
-  const box = (label, value, bg, color, border) => `<div style="flex:1; background:${bg}; color:${color}; border:1.5px solid ${border||bg}; border-radius:14px; padding:12px 10px; text-align:center;"><div style="font-size:11px; opacity:.85;">${escHtml(label)}</div><div style="font-weight:900; font-size:18px; margin-top:2px;">${num(value)}</div></div>`;
+  const cell = (label, value, color, i) => `<div style="flex:1; padding:12px 8px; text-align:center; ${i?'border-right:1px solid #EEE7D6;':''}"><div style="font-size:11px; color:#777;">${escHtml(label)}</div><div style="font-size:20px; font-weight:900; color:${color}; margin-top:2px;">${num(value)}</div></div>`;
   const rangeLabel = (from || to) ? `الفترة: من ${from?formatDateShort(from):'البداية'} إلى ${to?formatDateShort(to):'النهارده'}` : 'كشف شامل';
   const headers = ['التاريخ', ...tableColumns.map(c=>c.label), 'الإجمالي'];
   const rows = entries.slice().sort((a,b)=>(a.date||'').localeCompare(b.date||'')).map(e=>{
@@ -2035,25 +2038,21 @@ function buildStatementHtml({ person, personLabel, paymentsLabel, tableColumns, 
   const weekRows = weeks.map(w=>[getWeekRangeLabel(w.weekStart), num(w.earned), num(w.paid), (balanceInfo(w.balance, direction).short)+' '+num(Math.abs(w.balance))]);
   const missingNote = period.missing ? `<div style="background:#FDECEA; color:#A12622; border-radius:10px; padding:10px 12px; font-size:12px; margin-bottom:12px;">فيه ${period.missing} عملية ملهاش سعر لسه — مش داخلة في الإجمالي.</div>` : '';
   return `
-    <div style="background:#fff; border:1.5px solid #B9DDBB; border-radius:18px; padding:16px 18px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; gap:12px;">
-      <div>
-        <div style="display:inline-block; background:#E3F3E3; color:#17402A; font-size:12px; font-weight:800; border-radius:99px; padding:3px 12px;">كشف حساب — ${escHtml(personLabel)}</div>
-        <div style="font-size:24px; font-weight:900; color:#17402A; margin-top:6px;">${escHtml(p.name)}</div>
-        <div style="font-size:12px; color:#5C6F62; margin-top:2px;">${rangeLabel}</div>
-      </div>
-      <div style="text-align:center; background:#17402A; color:#F6F1E1; border-radius:14px; padding:10px 16px;"><div style="font-size:11px; opacity:.75;">رقم الكشف</div><div style="font-size:18px; font-weight:900; color:#F3D98B;">${number}</div></div>
+    <div style="display:flex; justify-content:space-between; align-items:flex-end; border-bottom:1px solid #EEE7D6; padding-bottom:12px; margin-bottom:16px;">
+      <div><div style="font-size:12px; color:#8A6422; font-weight:700;">${escHtml(personLabel)}</div><div style="font-size:24px; font-weight:900; color:#17402A;">${escHtml(p.name)}</div><div style="font-size:12px; color:#777;">${rangeLabel}</div></div>
+      <div style="text-align:left; font-size:12px; color:#777;">رقم الكشف<br/><b style="font-size:18px; color:#17402A;">${number}</b></div>
     </div>
     ${missingNote}
-    <div style="display:flex; gap:10px; margin-bottom:16px;">
-      ${box(from ? 'رصيد مرحّل قبل الفترة' : 'رصيد أول الموسم', opening, '#FFFFFF', '#17402A', '#B9DDBB')}
-      ${box(earnedLabel, period.earned, '#FFFFFF', '#1F2E25', '#B9DDBB')}
-      ${box(paidLabel, period.paid, '#FFF6DD', '#8A5A12', '#EED9A0')}
-      ${box('الرصيد: '+bal.text, bal.amount, bal.tone==='rust'?'#B5402C':(bal.tone==='gold'?'#A57B36':'#17402A'), '#fff')}
+    <div style="display:flex; border:1px solid #EEE7D6; border-radius:12px; overflow:hidden; margin-bottom:22px;">
+      ${cell(from ? 'رصيد مرحّل قبل الفترة' : 'رصيد أول الموسم', opening, '#17402A', 0)}
+      ${cell(earnedLabel, period.earned, '#17402A', 1)}
+      ${cell(paidLabel, period.paid, '#8A6422', 1)}
+      ${cell('الرصيد: '+bal.text, bal.amount, bal.tone==='rust'?'#B5402C':(bal.tone==='gold'?'#A57B36':'#17402A'), 1)}
     </div>
     ${pdfTable(['الأسبوع', earnedLabel, paidLabel, 'الرصيد في آخر الأسبوع'], weekRows, 'ملخص الأسابيع', weekRows.length)}
     ${pdfTable(headers, rows, 'تفاصيل العمليات', entries.length)}
     ${pdfTable(['التاريخ','المبلغ','ملاحظة'], payRows, paymentsLabel||'المدفوعات', payments.length)}
-    <div style="margin-top:4px; background:#fff; border:1.5px dashed #8CC293; border-radius:14px; padding:12px 14px; font-size:13px; color:#17402A; text-align:center;">للتأكيد على الكشف ده ابعت: <b>«تم استلام كشف رقم ${number}»</b></div>`;
+    <div style="margin-top:4px; background:#FBF6E8; border:1px dashed #C9A24A; border-radius:12px; padding:12px 14px; font-size:13px; color:#17402A; text-align:center;">للتأكيد على الكشف ده ابعت: <b>«تم استلام كشف رقم ${number}»</b></div>`;
 }
 
 /* ---------------------------------------------------------- قائمة الأشخاص ---------------------------------------------------------- */
@@ -3161,7 +3160,7 @@ function PartnersSection(){
   function partnerStatementHtml(p){
     const txs = partners.filter(x=>x.partnerId===p.id).slice().sort((a,b)=>(a.date||'').localeCompare(b.date||''));
     const net = netOf(p.id);
-    return `<div style="background:#fff; border:1.5px solid #B9DDBB; border-radius:18px; padding:16px 18px; margin-bottom:14px;"><div style="display:inline-block; background:#E3F3E3; color:#17402A; font-size:12px; font-weight:800; border-radius:99px; padding:3px 12px;">كشف حساب شريك</div><div style="font-size:24px; font-weight:900; color:#17402A; margin-top:6px;">${escHtml(p.name)}</div></div>
+    return `<div style="border-bottom:1px solid #EEE7D6; padding-bottom:12px; margin-bottom:16px;"><div style="font-size:12px; color:#8A6422; font-weight:700;">شريك</div><div style="font-size:24px; font-weight:900; color:#17402A;">${escHtml(p.name)}</div></div>
       <div style="background:${net>=0?'#19432B':'#C62828'}; color:#fff; border-radius:14px; padding:12px; text-align:center; margin-bottom:14px;"><div style="font-size:11px; opacity:.85;">صافي الإيداع والسحب</div><div style="font-weight:900; font-size:16px;">${num(net)}</div></div>
       ${pdfTable(['التاريخ','النوع','المبلغ','السبب'], txs.map(x=>[formatDateWithDay(x.date), x.type, num(x.amount), x.reason||'—']), 'الإيداع والسحب', txs.length)}`;
   }
