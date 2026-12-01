@@ -3552,6 +3552,65 @@ function PriceGroup({ id, title, summary, open, setOpen, card, children }){
   );
 }
 
+/* ---------------------------------------------------------- أسعار المشاوير الثابتة (صفحة التسعير) ---------------------------------------------------------- */
+function FixedRoutesCard({ db, setDb }){
+  const routes = db.routes || [];
+  const [factories,setFactories] = useState([]);
+  const [form,setForm] = useState({from_location:'', to_location:'', price:''});
+  const [drafts,setDrafts] = useState({});
+  useEffect(()=>{ apiFetch('/api/factories').then(f=>setFactories(f.map(x=>x.name))).catch(()=>{}); }, []);
+  const places = Array.from(new Set(['النوالة', ...factories, ...routes.flatMap(r=>[r.from_location, r.to_location])].filter(Boolean)));
+  const sync = next => setDb(prev=>({...prev, routes: next}));
+  async function add(){
+    const f = {from_location: form.from_location.trim(), to_location: form.to_location.trim(), price: parseFloat(form.price)};
+    if(!f.from_location || !f.to_location || !(f.price>=0) || form.price===''){ notify('اكتب من وإلى والسعر', {tone:'error'}); return; }
+    if(routes.some(r=>r.from_location===f.from_location && r.to_location===f.to_location)){ notify('المشوار ده موجود — عدّل سعره من اللستة', {tone:'error'}); return; }
+    try{ const r = await apiFetch('/api/transport-routes', {method:'POST', body:JSON.stringify(f)}); sync([...routes, r]); setForm({from_location:'', to_location:'', price:''}); notify('اتضاف المشوار'); }
+    catch(e){ notify(e.message, {tone:'error'}); }
+  }
+  async function savePrice(r){
+    const v = drafts[r.id]; if(v===undefined) return;
+    const price = parseFloat(v);
+    if(v==='' || !(price>=0) || price===r.price){ setDrafts(d=>{ const n={...d}; delete n[r.id]; return n; }); return; }
+    try{ const u = await apiFetch('/api/transport-routes/'+r.id, {method:'PUT', body:JSON.stringify({from_location:r.from_location, to_location:r.to_location, price})}); sync(routes.map(x=>x.id===r.id?u:x)); setDrafts(d=>{ const n={...d}; delete n[r.id]; return n; }); notify('اتعدّل سعر المشوار — المشاوير اللي ملهاش سعر خاص اتحسبت بالسعر الجديد'); }
+    catch(e){ notify(e.message, {tone:'error'}); }
+  }
+  async function remove(r){
+    if(!(await askConfirm('حذف المشوار الثابت «'+r.from_location+' ← '+r.to_location+'»؟ المشاوير اللي اتسجلت من غير سعر خاص هتبقى «بدون سعر».', {danger:true, confirmText:'احذف'}))) return;
+    try{ await apiFetch('/api/transport-routes/'+r.id, {method:'DELETE'}); sync(routes.filter(x=>x.id!==r.id)); }catch(e){ notify(e.message, {tone:'error'}); }
+  }
+  const inp = "w-full rounded-xl border border-leaf-line/70 px-3 py-2.5 bg-white text-sm";
+  return (
+    <div className="bg-white rounded-3xl shadow-card border border-leaf-line/30 p-4 md:p-6">
+      <div className="flex items-center gap-3 mb-1">
+        <span className="w-10 h-10 rounded-xl bg-leaf-pale text-leaf-deep flex items-center justify-center shrink-0"><Icon name="truck" className="w-5 h-5"/></span>
+        <div className="flex-1 min-w-0"><h3 className="font-bold text-leaf-deep">مشاوير العربيات الثابتة <span className="num text-ink/45 text-sm">({routes.length})</span></h3><p className="text-xs text-ink/60">سعر ثابت لكل مشوار، مش بيتغير مع الأسبوع — وبيتحفظ على طول.</p></div>
+      </div>
+      <datalist id="route-places">{places.map(p=><option key={p} value={p}/>)}</datalist>
+      {routes.length>0 && (
+        <div className="mt-4 rounded-2xl border border-leaf-line/40 divide-y divide-[#F0F0EA] overflow-hidden">
+          {routes.map(r=>(
+            <div key={r.id} className="flex items-center gap-3 px-4 py-2.5">
+              <span className="flex-1 min-w-0 font-bold text-sm truncate">{r.from_location} <span className="text-ink/40">←</span> {r.to_location}</span>
+              <input type="number" inputMode="decimal" aria-label={'سعر '+r.from_location+' ← '+r.to_location}
+                value={drafts[r.id] ?? r.price} onChange={e=>setDrafts(d=>({...d, [r.id]: e.target.value}))}
+                onBlur={()=>savePrice(r)} onKeyDown={e=>{ if(e.key==='Enter') e.currentTarget.blur(); }}
+                className={`w-28 rounded-lg border px-2.5 py-2 text-sm num text-left ${drafts[r.id]!==undefined?'border-gold bg-gold/5':'border-leaf-line/60'}`}/>
+              <button onClick={()=>remove(r)} className="p-2 rounded-lg text-rust/70 hover:bg-rust/10 shrink-0" aria-label="حذف المشوار"><Icon name="trash" className="w-4 h-4"/></button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="mt-4 grid grid-cols-2 sm:grid-cols-[1fr_1fr_120px_auto] gap-2 items-end">
+        <label><span className="block text-xs text-ink/70 mb-1">من</span><input list="route-places" value={form.from_location} onChange={e=>setForm({...form, from_location:e.target.value})} placeholder="مثال: النوالة" className={inp}/></label>
+        <label><span className="block text-xs text-ink/70 mb-1">إلى</span><input list="route-places" value={form.to_location} onChange={e=>setForm({...form, to_location:e.target.value})} placeholder="مثال: مصنع الدلتا" className={inp}/></label>
+        <label><span className="block text-xs text-ink/70 mb-1">السعر</span><input type="number" inputMode="decimal" value={form.price} onChange={e=>setForm({...form, price:e.target.value})} onKeyDown={e=>e.key==='Enter' && add()} className={inp+' num'}/></label>
+        <button onClick={add} className="bg-leaf-deep hover:bg-leaf-mid text-cream rounded-xl px-4 py-2.5 font-bold text-sm flex items-center justify-center gap-1.5"><Icon name="plus" className="w-4 h-4"/>ضيف</button>
+      </div>
+    </div>
+  );
+}
+
 function PricingPage({db,setDb}){
   const [mode,setMode] = useState('weekly');
   const [openGroup,setOpenGroup] = useState(null);
@@ -3726,6 +3785,8 @@ function PricingPage({db,setDb}){
           <Icon name="check" className="w-5 h-5"/>{mode==='seasonal'?'حفظ التسعير الموسمي':mode==='daily'?'حفظ أسعار اليوم ده':'حفظ أسعار الأسبوع ده'}
         </button>
       </div>
+
+      <FixedRoutesCard db={db} setDb={setDb}/>
 
       {mode==='weekly' && priceWeeks.length>0 && (
         <div className={card}>
