@@ -1503,24 +1503,9 @@ function Topbar({title, setMobileOpen, setPage}){
 /* ---------------------------------------------------------- SHARED UI ---------------------------------------------------------- */
 // التابات الموحدة لكل الصفحات: بتتحط تحت عنوان الصفحة على طول
 // items: [{key, label, short?, icon, hint?, count?}]
-function PageTabs({ items, value, onChange, compact=false }){
-  // شريط تابات واحد (segmented): التاب المفتوحة أخضر غامق، والباقي هادي جوه نفس الشريط
-  const full = compact ? 'hidden 2xl:inline' : 'hidden md:inline', shortCls = compact ? '2xl:hidden' : 'md:hidden';
-  return (
-    <div className="lg-seg grid gap-1" style={{gridTemplateColumns:`repeat(${items.length}, minmax(0, 1fr))`}} role="tablist">
-      {items.map(it=>{ const on = value===it.key; return (
-        <button key={it.key} role="tab" aria-selected={on} onClick={()=>onChange(it.key)}
-          className={`relative px-2 py-2.5 md:py-3 flex flex-col md:flex-row items-center justify-center gap-1 md:gap-2 min-w-0 ${on?'lg lg-green':'rounded-[20px] border-[1.5px] border-transparent transition text-ink/60 hover:text-leaf-deep hover:bg-white/70'}`}>
-          <Icon name={it.icon} className={`w-[18px] h-[18px] shrink-0 ${on?'text-[#E0B95A]':''}`}/>
-          <span className="min-w-0 text-center">
-            <span className="block font-bold text-[13px] md:text-sm leading-tight whitespace-nowrap truncate"><span className={full}>{it.label}</span><span className={shortCls}>{it.short||it.label}</span></span>
-            {it.hint && !compact && <span className={`hidden lg:block text-[11px] mt-0.5 truncate font-normal ${on?'text-cream/70':'text-ink/45'}`}>{it.hint}</span>}
-          </span>
-          {it.count!=null && <span className={`num text-[10px] font-bold rounded-full min-w-[20px] px-1.5 py-0.5 shrink-0 absolute top-1.5 left-1.5 md:static ${on?'bg-[#E0B95A] text-leaf-deep':'bg-leaf-pale text-leaf-deep'}`}>{it.count}</span>}
-        </button>
-      ); })}
-    </div>
-  );
+// كل التابات في البرنامج بنفس الشكل البسيط (خط تحت التاب المفتوحة)
+function PageTabs({ items, value, onChange }){
+  return <LineTabs items={items} value={value} onChange={onChange}/>;
 }
 
 function VerseHeader({text, big=false}){
