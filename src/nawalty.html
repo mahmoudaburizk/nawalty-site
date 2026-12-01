@@ -1547,11 +1547,11 @@ function MoneySummary({ o, onSaveCapital }){
     teal:   ['#1D5C58','#3E8F86','#DFEFEC'],
   };
   const items = [
-    { key:'net', label:'الحساب الصافي', sub: net>=0 ? 'لصالحك' : 'عليك', icon:'wallet', value:Math.abs(net), pal: net>=0?'teal':'clay' },
-    { key:'profit', label: o.seasonProfit>=0 ? 'مكسب الموسم' : 'خسارة الموسم', icon:'trend', value:Math.abs(o.seasonProfit), pal: o.seasonProfit>=0?'profit':'clay' },
-    { key:'cash', label:'الفلوس اللي معاك', icon:'coin', value:o.cash, pal:'cash', cash:true },
-    { key:'in', label:'فلوسك بره', sub:'عند الناس', icon:'in', value:o.receivables, pal:'gold' },
-    { key:'out', label:'فلوس الناس عندك', icon:'out', value:o.payables, pal:'clay' },
+    { key:'net', label:'صافي المركز المالي', sub: net>=0 ? 'لصالحك' : 'عليك', icon:'wallet', value:Math.abs(net), pal: net>=0?'teal':'clay' },
+    { key:'profit', label: o.seasonProfit>=0 ? 'صافي ربح الموسم' : 'صافي خسارة الموسم', icon:'trend', value:Math.abs(o.seasonProfit), pal: o.seasonProfit>=0?'profit':'clay' },
+    { key:'cash', label:'الرصيد النقدي', icon:'coin', value:o.cash, pal:'cash', cash:true },
+    { key:'in', label:'الذمم المدينة', sub:'مستحقات لك عند الغير', icon:'in', value:o.receivables, pal:'gold' },
+    { key:'out', label:'الذمم الدائنة', sub:'مستحقات عليك للغير', icon:'out', value:o.payables, pal:'clay' },
   ];
   // بتتقلب لوحدها كل ٤ ثواني، وبتقف وإنت بتتعامل معاها
   const [paused,setPaused] = useState(false);
