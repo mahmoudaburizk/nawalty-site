@@ -1499,6 +1499,66 @@ function StatCard({label, value, icon, tone="leaf", sub, big}){
   );
 }
 
+// ملخص الفلوس في الرئيسية: السيولة كبيرة ومزخرفة، وجنبها ٤ مربعات ملونة
+const STAR_PATTERN = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cg fill='none' stroke='%23E0B95A' stroke-width='1'%3E%3Cpath d='M28 6l6 16 16 6-16 6-6 16-6-16-16-6 16-6z'/%3E%3Crect x='17' y='17' width='22' height='22' transform='rotate(45 28 28)'/%3E%3C/g%3E%3C/svg%3E\")";
+function MoneySummary({ o, onSaveCapital }){
+  const [editing,setEditing] = useState(false);
+  const [val,setVal] = useState(o.capital);
+  const net = o.receivables - o.payables;
+  const tiles = [
+    { label:'ربح الموسم', value:o.seasonProfit, icon:'trend', tone: o.seasonProfit>=0 ? 'green' : 'rust' },
+    { label:'ليك عند الناس', value:o.receivables, icon:'in', tone:'gold' },
+    { label:'عليك للناس', value:o.payables, icon:'out', tone:'rust' },
+    { label: net>=0 ? 'الصافي لصالحك' : 'الصافي عليك', sub:'ليك − عليك', value:Math.abs(net), icon:'coin', tone: net>=0 ? 'leaf' : 'rust' },
+  ];
+  const T = {
+    green:{ bg:'bg-[#EAF5EE]', ring:'border-[#BFE0CB]', ico:'bg-[#2E7D4F] text-white', num:'text-[#23683F]' },
+    gold: { bg:'bg-[#FBF3E3]', ring:'border-[#EBD6AE]', ico:'bg-gold text-white', num:'text-gold-dark' },
+    rust: { bg:'bg-[#FCEDED]', ring:'border-[#F2C9C9]', ico:'bg-rust text-white', num:'text-rust' },
+    leaf: { bg:'bg-[#E9F0EC]', ring:'border-[#C6D8CC]', ico:'bg-leaf-deep text-cream', num:'text-leaf-deep' },
+  };
+  return (
+    <section className="grid grid-cols-1 lg:grid-cols-[1.15fr_2fr] gap-3 md:gap-4">
+      <div className="relative overflow-hidden rounded-3xl bg-leaf-deep text-cream p-6 md:p-7 shadow-card">
+        <div className="absolute inset-0 opacity-[.13] pointer-events-none" style={{backgroundImage:STAR_PATTERN, backgroundSize:'56px 56px'}}/>
+        <div className="absolute -left-16 -bottom-16 w-56 h-56 rounded-full bg-[radial-gradient(circle,rgba(224,185,90,.35),transparent_65%)] pointer-events-none"/>
+        <div className="absolute inset-2 rounded-[20px] border border-[#E0B95A]/30 pointer-events-none"/>
+        <div className="relative">
+          <div className="flex items-center gap-2.5">
+            <span className="w-10 h-10 rounded-full bg-[#E0B95A] text-leaf-deep flex items-center justify-center shadow"><Icon name="coin" className="w-5 h-5"/></span>
+            <span className="text-sm md:text-base font-bold opacity-90">السيولة دلوقتي</span>
+          </div>
+          <div className="mt-4 font-display font-bold num text-4xl md:text-5xl leading-none whitespace-nowrap">{num(o.cash)}<span className="text-base md:text-lg font-medium opacity-75 mr-2">جنيه</span></div>
+          <div className="mt-5 pt-4 border-t border-[#E0B95A]/25 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs opacity-75">رأس المال</div>
+              {editing ? (
+                <div className="flex items-center gap-2 mt-1">
+                  <input autoFocus type="number" inputMode="decimal" value={val} onChange={e=>setVal(e.target.value)} onKeyDown={e=>{ if(e.key==='Enter'){ onSaveCapital(parseFloat(val)||0); setEditing(false); } if(e.key==='Escape') setEditing(false); }} className="rounded-lg px-2.5 py-1.5 w-36 num text-ink bg-white text-sm"/>
+                  <button onClick={()=>{ onSaveCapital(parseFloat(val)||0); setEditing(false); }} className="bg-[#E0B95A] text-leaf-deep rounded-full p-1.5" aria-label="حفظ رأس المال"><Icon name="check" className="w-4 h-4"/></button>
+                </div>
+              ) : <div className="font-bold num text-lg">{money(o.capital)}</div>}
+            </div>
+            {!editing && <button onClick={()=>{ setVal(o.capital); setEditing(true); }} className="shrink-0 text-xs font-bold rounded-full border border-[#E0B95A]/60 text-[#F3DFA6] px-3 py-1.5 flex items-center gap-1 hover:bg-white/10" aria-label="تعديل رأس المال"><Icon name="edit" className="w-3.5 h-3.5"/>تعديل</button>}
+          </div>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3 md:gap-4">
+        {tiles.map(t=>{ const c = T[t.tone]; return (
+          <div key={t.label} className={`relative overflow-hidden rounded-3xl border ${c.bg} ${c.ring} p-4 md:p-5`}>
+            <div className="absolute -left-6 -top-6 w-24 h-24 opacity-[.18] pointer-events-none" style={{backgroundImage:STAR_PATTERN.replace('%23E0B95A','%23'+({green:'2E7D4F',gold:'A57B36',rust:'C62828',leaf:'19432B'}[t.tone])), backgroundSize:'48px 48px'}}/>
+            <div className="relative flex items-center gap-2">
+              <span className={`w-8 h-8 md:w-9 md:h-9 rounded-full flex items-center justify-center shrink-0 ${c.ico}`}><Icon name={t.icon} className="w-4 h-4"/></span>
+              <span className="text-xs md:text-sm font-bold text-ink/70 leading-tight">{t.label}{t.sub && <span className="block text-[10px] md:text-[11px] font-normal text-ink/45">{t.sub}</span>}</span>
+            </div>
+            <div className={`relative mt-3 font-bold num text-xl md:text-2xl xl:text-[28px] leading-tight ${c.num}`}>{num(t.value)}<span className="text-xs font-medium opacity-60 mr-1">جنيه</span></div>
+          </div>
+        ); })}
+      </div>
+    </section>
+  );
+}
+
 function CapitalCard({capital, onSave}){
   const [editing,setEditing]=useState(false);
   const [val,setVal]=useState(capital);
@@ -3937,13 +3997,7 @@ function Dashboard({db, user, setUser, setPage}){
         </button>
       )}
 
-      <section className="grid grid-cols-1 md:grid-cols-6 gap-4 md:gap-6">
-        <div className="md:col-span-2"><StatCard big label="السيولة دلوقتي" value={money(o.cash)} icon="coin" tone="leaf"/></div>
-        <div className="md:col-span-2"><StatCard big label="ليك عند الناس" value={money(o.receivables)} icon="in" tone="gold"/></div>
-        <div className="md:col-span-2"><StatCard big label="عليك للناس" value={money(o.payables)} icon="out" tone="rust"/></div>
-        <div className="md:col-span-3"><StatCard big label="ربح الموسم" value={money(o.seasonProfit)} icon="trend" tone={o.seasonProfit>=0?'green':'rust'}/></div>
-        <div className="md:col-span-3"><CapitalCard capital={o.capital} onSave={v=>saveNawala({capital:v})}/></div>
-      </section>
+      <MoneySummary o={o} onSaveCapital={v=>saveNawala({capital:v})}/>
 
       <section className="bg-white rounded-3xl p-6 md:p-8">
         <div className="flex items-center justify-between gap-3 mb-6">
