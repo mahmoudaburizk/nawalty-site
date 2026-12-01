@@ -1550,8 +1550,8 @@ function MoneySummary({ o, onSaveCapital }){
     { key:'net', label:'صافي المركز المالي', sub: net>=0 ? 'لصالحك' : 'عليك', icon:'wallet', value:Math.abs(net), pal: net>=0?'teal':'clay' },
     { key:'profit', label: o.seasonProfit>=0 ? 'صافي ربح الموسم' : 'صافي خسارة الموسم', icon:'trend', value:Math.abs(o.seasonProfit), pal: o.seasonProfit>=0?'profit':'clay' },
     { key:'cash', label:'الرصيد النقدي', icon:'coin', value:o.cash, pal:'cash', cash:true },
-    { key:'in', label:'الذمم المدينة', sub:'مستحقات لك عند الغير', icon:'in', value:o.receivables, pal:'gold' },
-    { key:'out', label:'الذمم الدائنة', sub:'مستحقات عليك للغير', icon:'out', value:o.payables, pal:'clay' },
+    { key:'in', label:'المستحقات لك', sub:'عند الغير', icon:'in', value:o.receivables, pal:'gold' },
+    { key:'out', label:'المستحقات عليك', sub:'للغير', icon:'out', value:o.payables, pal:'clay' },
   ];
   // بتتقلب لوحدها كل ٤ ثواني، وبتقف وإنت بتتعامل معاها
   const [paused,setPaused] = useState(false);
