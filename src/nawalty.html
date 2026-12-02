@@ -110,6 +110,9 @@ function Icon({name, className="w-5 h-5"}){
   switch(name){
     case "grid": return <svg viewBox="0 0 24 24" className={className} {...p}><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>;
     case "receipt": return <svg viewBox="0 0 24 24" className={className} {...p}><path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2Z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>;
+    case "factory": return <svg viewBox="0 0 24 24" className={className} {...p}><path d="M3 21V11l5 3V11l5 3V8l5 3V4h3v17H3Z"/><path d="M7 17h2M12 17h2M17 17h1"/></svg>;
+    case "basket": return <svg viewBox="0 0 24 24" className={className} {...p}><path d="M3 10h18l-2 10H5L3 10Z"/><path d="M8 10l3-6M16 10l-3-6M9 14v3M15 14v3"/></svg>;
+    case "store": return <svg viewBox="0 0 24 24" className={className} {...p}><path d="M4 10v10h16V10"/><path d="M3 10l2-6h14l2 6c0 1.7-1.3 3-3 3s-3-1.3-3-3c0 1.7-1.3 3-3 3s-3-1.3-3-3c0 1.7-1.3 3-3 3s-3-1.3-3-3Z"/><path d="M10 20v-4h4v4"/></svg>;
     case "truck": return <svg viewBox="0 0 24 24" className={className} {...p}><path d="M3 7h11v9H3z"/><path d="M14 11h4l3 3v2h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17.5" cy="18" r="1.6"/></svg>;
     case "calendar": return <svg viewBox="0 0 24 24" className={className} {...p}><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>;
     case "user": return <svg viewBox="0 0 24 24" className={className} {...p}><circle cx="12" cy="8" r="3.4"/><path d="M4.5 20c1.5-4 4-6 7.5-6s6 2 7.5 6"/></svg>;
@@ -1804,6 +1807,26 @@ function mergeColumns(a, b){
   return out;
 }
 
+const PERSON_KINDS = {
+  'مصنع/تاجر': { icon:'factory', bg:'#EAF3DE', fg:'#27500A', unit:'عملية' },
+  'جلاب':      { icon:'basket',  bg:'#FAEEDA', fg:'#633806', unit:'توريد' },
+  'بائع':      { icon:'store',   bg:'#E1F5EE', fg:'#085041', unit:'كارتة' },
+  'عاملة':     { icon:'blade',   bg:'#FBEAF0', fg:'#72243E', unit:'عملية' },
+  'نفر':       { icon:'user',    bg:'#EEEDFE', fg:'#3C3489', unit:'يوم' },
+  'عربية':     { icon:'truck',   bg:'#E6F1FB', fg:'#0C447C', unit:'مشوار' },
+};
+const personKind = label => PERSON_KINDS[label] || { icon:'user', bg:'#EAF3DE', fg:'#27500A', unit:'عملية' };
+function PersonAvatar({ label, size=14 }){
+  const k = personKind(label);
+  const px = size*4;
+  return <span className="rounded-full flex items-center justify-center shrink-0" style={{width:px, height:px, background:k.bg, color:k.fg}}><Icon name={k.icon} className={size>=14?'w-7 h-7':'w-6 h-6'}/></span>;
+}
+function KindChip({ label }){
+  const k = personKind(label);
+  return <span className="inline-block text-[11px] font-bold rounded-full px-2.5 py-0.5" style={{background:k.bg, color:k.fg}}>{label}</span>;
+}
+const balanceTextCls = b => b.amount===0 ? 'text-ink/45' : b.tone==='rust' ? 'text-rust' : b.tone==='gold' ? 'text-gold-dark' : 'text-leaf-deep';
+
 function BalanceBadge({remaining, direction, className=''}){
   const b = balanceInfo(remaining, direction);
   const cls = b.tone==='rust' ? 'bg-rust/10 text-rust' : b.tone==='gold' ? 'bg-gold/15 text-gold-dark' : 'bg-leaf-pale text-leaf-mid';
@@ -2525,19 +2548,24 @@ function PersonAccount(props){
             </select>
           </>}
         </div>
-        <div className="bg-white rounded-2xl border border-leaf-line/30 divide-y divide-leaf-line/20 overflow-hidden">
-          {people.length===0 && <div className="p-10 text-center text-ink/65"><b className="block text-leaf-deep mb-1">لسه مفيش {personLabel}</b>دوس «إضافة {personLabel}» عشان تبدأ</div>}
-          {people.length>0 && rows.length===0 && <p className="text-sm text-ink/60 text-center py-6">مفيش نتايج</p>}
-          {rows.map(({p,t})=>(
-            <button key={p.id} onClick={()=>{ setSelected(p.id); setSection('entries'); window.scrollTo(0,0); }} className="w-full text-right px-4 py-3.5 flex items-center gap-3 hover:bg-cream/50">
-              <span className="w-10 h-10 rounded-full bg-leaf-pale text-leaf-deep font-bold flex items-center justify-center shrink-0">{(p.name||'؟').trim()[0]}</span>
-              <span className="flex-1 min-w-0">
-                <span className="block font-bold truncate">{p.name}</span>
-                <span className="block text-xs text-ink/55 num">{p.entries.length} عملية · {earnedLabel} {fmtNum(t.earned)}{t.missing>0 && <span className="text-rust"> · {t.missing} بدون سعر</span>}</span>
+        {people.length===0 && <div className="bg-white rounded-2xl border border-leaf-line/30 p-10 text-center text-ink/65"><b className="block text-leaf-deep mb-1">لسه مفيش {personLabel}</b>دوس «إضافة {personLabel}» عشان تبدأ</div>}
+        {people.length>0 && rows.length===0 && <p className="text-sm text-ink/60 text-center py-6">مفيش نتايج</p>}
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 md:gap-3">
+          {rows.map(({p,t})=>{ const pb = balanceInfo(t.remaining, direction); return (
+            <button key={p.id} onClick={()=>{ setSelected(p.id); setSection('entries'); window.scrollTo(0,0); }}
+              className="bg-white rounded-2xl border border-leaf-line/30 hover:border-leaf-line px-3 pt-4 pb-3 text-center flex flex-col items-center min-w-0">
+              <PersonAvatar label={personLabel}/>
+              <span className="block w-full font-bold text-[15px] truncate mt-2">{p.name}</span>
+              <span className="mt-1"><KindChip label={personLabel}/></span>
+              <span className="block text-[11px] text-ink/55 mt-3">{pb.amount===0 ? 'خالص' : pb.text.replace(/ \(.*\)/,'')}</span>
+              <span className={`block text-xl font-bold num leading-tight ${balanceTextCls(pb)}`}>{num(pb.amount)}</span>
+              <span className="w-full flex border-t border-leaf-line/25 mt-3 pt-2">
+                <span className="flex-1"><b className="block num text-sm">{p.entries.length}</b><span className="text-[11px] text-ink/55">{personKind(personLabel).unit}</span></span>
+                <span className="flex-1 border-r border-leaf-line/25"><b className="block num text-sm">{p.payments.length}</b><span className="text-[11px] text-ink/55">دفعة</span></span>
               </span>
-              <BalanceBadge remaining={t.remaining} direction={direction}/>
+              {t.missing>0 && <span className="text-[11px] text-rust font-bold mt-1.5 num">{t.missing} بدون سعر</span>}
             </button>
-          ))}
+          ); })}
         </div>
         {sheets}
       </div>
@@ -2568,10 +2596,10 @@ function PersonAccount(props){
       <div className="space-y-4 md:space-y-5">
         <div className="bg-white rounded-2xl border border-leaf-line/40 p-4 md:p-5 flex items-center gap-3 md:gap-4 flex-wrap">
           <button onClick={()=>{ setSelected(null); setMenuOpen(false); setShowPeriod(false); }} className="w-9 h-9 rounded-full border border-leaf-line/50 text-leaf-deep flex items-center justify-center shrink-0 hover:bg-leaf-pale/40" aria-label={'رجوع لـ '+(title||'القائمة')}>→</button>
-          <span className="hidden sm:flex w-12 h-12 rounded-full bg-leaf-pale text-leaf-deep font-bold text-xl items-center justify-center shrink-0">{(person.name||'؟').trim()[0]}</span>
+          <PersonAvatar label={personLabel}/>
           <div className="flex-1 min-w-0">
-            <h2 className="text-2xl font-bold text-leaf-deep truncate">{person.name}</h2>
-            <div className="text-xs md:text-sm text-ink/55 num">{personLabel} · {person.entries.length} عملية · {person.payments.length} دفعة{(from||to) && <> · فترة الكشف: {from?formatDateShort(from):'البداية'} ← {to?formatDateShort(to):'النهارده'}</>}</div>
+            <h2 className="text-xl md:text-2xl font-bold text-leaf-deep truncate">{person.name}</h2>
+            <div className="text-xs md:text-sm text-ink/55 num flex items-center gap-1.5 flex-wrap mt-0.5"><KindChip label={personLabel}/> {person.entries.length} {personKind(personLabel).unit} · {person.payments.length} دفعة{(from||to) && <> · فترة الكشف: {from?formatDateShort(from):'البداية'} ← {to?formatDateShort(to):'النهارده'}</>}</div>
           </div>
           <div className="w-full md:w-auto text-right md:text-left border-t md:border-0 border-leaf-line/30 pt-3 md:pt-0">
             <div className="text-xs text-ink/55">{b.amount===0 ? 'الحساب خالص' : (t.remaining>0 ? 'الباقي' : 'مدفوع زيادة')+' — '+b.text}</div>
