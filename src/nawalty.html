@@ -2740,7 +2740,7 @@ function tradeColumns(db, mode, extra=[]){
         pdf:(row, person)=>{ const d = getEntryPricingDetails(row, getPriceSetForDate(db, row.date), person, mode); return d.missingPrice ? 'بدون سعر' : num(d.price); }
       }
     );
-    cols.push({key:'discount', label:'الخصم %', formLabel:'نسبة الخصم %', placeholder: isGreen ? 'فاضي = من غير خصم' : 'فاضي = خصم التاجر', type:'number',
+    cols.push({key:'discount', label:'الخصم %', formLabel:'نسبة الخصم %', placeholder: isGreen ? 'فاضي = من غير خصم' : '', type:'number',
       render:(row, person)=>{ const d = getEntryPricingDetails(row, getPriceSetForDate(db, row.date), person, mode); return d.disc ? num(d.disc)+'%' : '—'; },
       pdf:(row, person)=>{ const d = getEntryPricingDetails(row, getPriceSetForDate(db, row.date), person, mode); return d.disc ? fmtNum(d.disc)+'%' : '—'; }
     });
