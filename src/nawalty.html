@@ -2618,22 +2618,34 @@ function PersonAccount(props){
         {t.missing > 0 && <div className="bg-rust/10 text-rust rounded-xl px-4 py-2.5 text-sm font-bold">فيه {t.missing} عملية ملهاش سعر — مش داخلة في الحساب. حط سعر من «التسعير»{showWeeklyPricing?' أو «التسعير الخاص»':''} أو اكتبه في العملية نفسها.</div>}
         {prodChips.length>0 && <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 sm:gap-2">{prodChips.map(([l,v])=><span key={l} className="text-[11px] sm:text-xs bg-white border border-leaf-line/40 rounded-xl sm:rounded-full px-2.5 py-1.5 leading-tight"><span className="block sm:inline text-ink/60">{l}<span className="hidden sm:inline">: </span></span><b className="num text-leaf-deep">{v}</b></span>)}</div>}
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <button onClick={()=>setSheet({kind:'entry'})} className="flex-1 sm:flex-none bg-leaf-deep hover:bg-leaf-mid text-cream rounded-xl px-4 py-2.5 font-bold text-sm flex items-center justify-center gap-1.5"><Icon name="plus" className="w-4 h-4"/>{addLabel||'إضافة عملية'}</button>
-          <button onClick={()=>setSheet({kind:'payment'})} className="flex-1 sm:flex-none bg-white border border-gold/50 text-gold-dark hover:bg-gold/5 rounded-xl px-4 py-2.5 font-bold text-sm flex items-center justify-center gap-1.5"><Icon name="coin" className="w-4 h-4"/>{payAction}</button>
-          <span className="hidden sm:block flex-1"></span>
-          <div className="w-full sm:w-auto flex items-center justify-end gap-1">
-            <button onClick={()=>downloadStatement(person)} className="text-sm px-3 py-2 rounded-lg text-leaf-deep hover:bg-leaf-pale/50 flex items-center gap-1.5 font-bold"><Icon name="download" className="w-4 h-4"/>كشف PDF</button>
-            <button onClick={()=>shareStatement(person)} className="text-sm px-3 py-2 rounded-lg text-[#128C7E] hover:bg-[#25D366]/10 flex items-center gap-1.5 font-bold"><Icon name="whatsapp" className="w-4 h-4"/>واتساب</button>
-            <div className="relative">
-              <button onClick={()=>setMenuOpen(v=>!v)} className="p-2 rounded-lg text-ink/60 hover:bg-leaf-pale/50" aria-label="خيارات أكتر" aria-expanded={menuOpen}><Icon name="dots" className="w-4 h-4"/></button>
-              {menuOpen && (
-                <div className="absolute left-0 mt-1 w-56 bg-white rounded-xl shadow-card-hover border border-leaf-line/40 z-20 overflow-hidden">
-                  <button onClick={()=>{ setShowPeriod(v=>!v); setMenuOpen(false); }} className="w-full text-right px-4 py-3 text-sm hover:bg-cream flex items-center gap-2"><Icon name="search" className="w-4 h-4"/>فترة الكشف</button>
-                  <button onClick={removePerson} className="w-full text-right px-4 py-3 text-sm text-rust hover:bg-rust/10 flex items-center gap-2"><Icon name="trash" className="w-4 h-4"/>حذف {personLabel} وكل حسابه</button>
-                </div>
-              )}
-            </div>
+        <div className="bg-white rounded-3xl border border-leaf-line/30 shadow-card mt-7 px-1 sm:px-3 pt-2 pb-2.5 grid grid-cols-5 items-end">
+          <button onClick={()=>setSheet({kind:'entry'})} className="group flex flex-col items-center gap-1 min-w-0">
+            <span className="-mt-8 w-14 h-14 rounded-full bg-leaf-deep text-cream flex items-center justify-center ring-4 ring-white shadow-card transition-transform duration-200 group-hover:-translate-y-1 group-active:scale-95"><Icon name="plus" className="w-6 h-6"/></span>
+            <span className="text-[11px] sm:text-xs font-bold text-leaf-deep text-center leading-tight max-w-full px-0.5">{addLabel||'إضافة عملية'}</span>
+          </button>
+          <button onClick={()=>setSheet({kind:'payment'})} className="group flex flex-col items-center gap-1 min-w-0">
+            <span className="w-11 h-11 rounded-full bg-gold/10 text-gold-dark flex items-center justify-center transition-transform duration-200 group-hover:-translate-y-1.5 group-active:scale-95"><Icon name="coin" className="w-5 h-5"/></span>
+            <span className="text-[11px] sm:text-xs text-ink/55 group-hover:text-gold-dark text-center leading-tight max-w-full px-0.5">{payAction}</span>
+          </button>
+          <button onClick={()=>downloadStatement(person)} className="group flex flex-col items-center gap-1 min-w-0">
+            <span className="w-11 h-11 rounded-full bg-leaf-pale/60 text-leaf-deep flex items-center justify-center transition-transform duration-200 group-hover:-translate-y-1.5 group-active:scale-95"><Icon name="download" className="w-5 h-5"/></span>
+            <span className="text-[11px] sm:text-xs text-ink/55 group-hover:text-leaf-deep text-center leading-tight max-w-full px-0.5">كشف PDF</span>
+          </button>
+          <button onClick={()=>shareStatement(person)} className="group flex flex-col items-center gap-1 min-w-0">
+            <span className="w-11 h-11 rounded-full bg-[#25D366]/10 text-[#128C7E] flex items-center justify-center transition-transform duration-200 group-hover:-translate-y-1.5 group-active:scale-95"><Icon name="whatsapp" className="w-5 h-5"/></span>
+            <span className="text-[11px] sm:text-xs text-ink/55 group-hover:text-[#128C7E] text-center leading-tight max-w-full px-0.5">واتساب</span>
+          </button>
+          <div className="relative flex justify-center min-w-0">
+            <button onClick={()=>setMenuOpen(v=>!v)} className="group flex flex-col items-center gap-1 min-w-0" aria-label="خيارات أكتر" aria-expanded={menuOpen}>
+              <span className="w-11 h-11 rounded-full bg-ink/5 text-ink/60 flex items-center justify-center transition-transform duration-200 group-hover:-translate-y-1.5 group-active:scale-95"><Icon name="dots" className="w-5 h-5"/></span>
+              <span className="text-[11px] sm:text-xs text-ink/55 group-hover:text-ink">المزيد</span>
+            </button>
+            {menuOpen && (
+              <div className="absolute left-0 top-full mt-2 w-56 bg-white rounded-xl shadow-card-hover border border-leaf-line/40 z-20 overflow-hidden">
+                <button onClick={()=>{ setShowPeriod(v=>!v); setMenuOpen(false); }} className="w-full text-right px-4 py-3 text-sm hover:bg-cream flex items-center gap-2"><Icon name="search" className="w-4 h-4"/>فترة الكشف</button>
+                <button onClick={removePerson} className="w-full text-right px-4 py-3 text-sm text-rust hover:bg-rust/10 flex items-center gap-2"><Icon name="trash" className="w-4 h-4"/>حذف {personLabel} وكل حسابه</button>
+              </div>
+            )}
           </div>
         </div>
 
