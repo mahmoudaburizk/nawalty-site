@@ -1422,6 +1422,7 @@ function Sidebar({page,setPage,user,onLock,onLogout,mobileOpen,setMobileOpen}){
       <div className="mt-auto border-t border-cream/10 p-3">
         {onLock && <button onClick={onLock} className="flex w-full items-center gap-3 px-5 py-3.5 text-cream/80 hover:text-cream hover:bg-white/5 rounded-xl"><Icon name="lock" className="w-5 h-5"/> قفل التطبيق</button>}
         {onLogout && <button onClick={onLogout} className="flex w-full items-center gap-3 px-5 py-3.5 text-cream/80 hover:text-cream hover:bg-white/5 rounded-xl"><Icon name="logout" className="w-5 h-5"/> تسجيل الخروج</button>}
+        <a href="tel:+201220645698" className="block text-center text-[11px] leading-relaxed text-cream/45 hover:text-cream/80 px-3 pt-2 pb-1">تصميم وتنفيذ م. محمود أبو رزق<br/><span dir="ltr" className="num">01220645698</span></a>
       </div>
     </aside>
     </>
@@ -4612,6 +4613,16 @@ function SettingsPage({db, user, setUser}){
         <h3 className="font-bold text-rust mb-1">مسح كل البيانات</h3>
         <p className="text-sm text-ink/75 mb-3">بينزّل نسخة احتياطية الأول، وبعدين يمسح كل حاجة من الجهاز ده.</p>
         <button onClick={wipeAll} className="bg-rust text-white rounded-xl px-5 py-2.5 text-sm font-bold flex items-center gap-2"><Icon name="trash" className="w-4 h-4"/>امسح كل البيانات</button>
+      </div>
+
+      <div className="bg-white rounded-3xl border border-leaf-line/30 p-5 md:p-6 flex items-center gap-4 flex-wrap">
+        <span className="w-12 h-12 rounded-full bg-leaf-pale text-leaf-deep flex items-center justify-center shrink-0"><Icon name="user" className="w-6 h-6"/></span>
+        <div className="flex-1 min-w-0">
+          <div className="text-xs font-bold text-gold-dark">عن البرنامج</div>
+          <div className="font-bold text-leaf-deep">نوالتي — تصميم وتنفيذ المهندس محمود أبو رزق</div>
+          <div className="text-sm text-ink/65">للاستفسار أو الدعم: <a href="tel:+201220645698" dir="ltr" className="num font-bold text-leaf-deep">01220645698</a></div>
+        </div>
+        <a href="https://wa.me/201043714481" target="_blank" rel="noopener" className="bg-[#25D366] hover:bg-[#1EBE5A] text-white rounded-xl px-4 py-2.5 text-sm font-bold flex items-center gap-1.5"><Icon name="whatsapp" className="w-4 h-4"/>واتساب</a>
       </div>
     </div>
   );
