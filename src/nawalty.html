@@ -2603,6 +2603,7 @@ function PersonAccount(props){
             <h2 className="text-xl md:text-2xl font-bold text-leaf-deep mt-1.5 max-w-full truncate">{person.name}</h2>
             <div className="text-xs text-ink/55 num flex items-center justify-center gap-1.5 flex-wrap mt-1"><KindChip label={personLabel}/> {person.entries.length} {personKind(personLabel).unit} · {person.payments.length} دفعة</div>
             {(t.opening || from || to) ? <div className="text-[11px] text-ink/50 num mt-1">{t.opening ? <>رصيد أول الموسم {num(t.opening)}</> : null}{t.opening && (from||to) ? ' · ' : ''}{(from||to) && <>فترة الكشف: {from?formatDateShort(from):'البداية'} ← {to?formatDateShort(to):'النهارده'}</>}</div> : null}
+            {prodChips.length>0 && <div className="flex flex-wrap justify-center gap-1.5 mt-2.5">{prodChips.map(([l,v])=><span key={l} className="text-[11px] sm:text-xs bg-cream/70 rounded-full px-2.5 py-1 leading-tight"><span className="text-ink/60">{l}: </span><b className="num text-leaf-deep">{v}</b></span>)}</div>}
           </div>
           <div className="grid grid-cols-3 border-t border-leaf-line/25 mt-4 text-center">
             <div className="py-3 px-1"><div className="text-[11px] md:text-xs text-ink/55">{earnedLabel}</div><div className="font-bold num text-base md:text-lg">{num(t.earned)}</div></div>
@@ -2619,7 +2620,6 @@ function PersonAccount(props){
         </div>}
 
         {t.missing > 0 && <div className="bg-rust/10 text-rust rounded-xl px-4 py-2.5 text-sm font-bold">فيه {t.missing} عملية ملهاش سعر — مش داخلة في الحساب. حط سعر من «التسعير»{showWeeklyPricing?' أو «التسعير الخاص»':''} أو اكتبه في العملية نفسها.</div>}
-        {prodChips.length>0 && <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 sm:gap-2">{prodChips.map(([l,v])=><span key={l} className="text-[11px] sm:text-xs bg-white border border-leaf-line/40 rounded-xl sm:rounded-full px-2.5 py-1.5 leading-tight"><span className="block sm:inline text-ink/60">{l}<span className="hidden sm:inline">: </span></span><b className="num text-leaf-deep">{v}</b></span>)}</div>}
 
         <div className="bg-white rounded-3xl border border-leaf-line/30 shadow-card mt-7 px-1 sm:px-3 pt-2 pb-2.5 grid grid-cols-5 items-end">
           <button onClick={()=>setSheet({kind:'entry'})} className="group flex flex-col items-center gap-1 min-w-0">
