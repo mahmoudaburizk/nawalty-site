@@ -132,6 +132,7 @@ function Icon({name, className="w-5 h-5"}){
     case "tag": return <svg viewBox="0 0 24 24" className={className} {...p}><path d="M12 3h6a2 2 0 0 1 2 2v6l-9 9-8-8 9-9Z"/><circle cx="15.5" cy="7.5" r="1.3"/></svg>;
     case "users": return <svg viewBox="0 0 24 24" className={className} {...p}><circle cx="9" cy="8" r="3"/><path d="M2.5 20c1.2-3.5 3.3-5.3 6.5-5.3s5.3 1.8 6.5 5.3"/><circle cx="17" cy="8.5" r="2.3"/><path d="M15.5 14.8c2.4.3 3.9 1.9 4.9 5.2"/></svg>;
     case "logout": return <svg viewBox="0 0 24 24" className={className} {...p}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>;
+    case "bell": return <svg viewBox="0 0 24 24" className={className} {...p}><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>;
     case "plus": return <svg viewBox="0 0 24 24" className={className} {...p}><path d="M12 5v14M5 12h14"/></svg>;
     case "trash": return <svg viewBox="0 0 24 24" className={className} {...p}><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg>;
     case "whatsapp": return <svg viewBox="0 0 24 24" className={className} {...p}><path d="M4 20l1.4-4.1A8 8 0 1 1 9 18.4Z"/><path d="M8.7 9.4c.2 2.6 2.3 4.7 4.9 4.9.6 0 1-.6.8-1.2l-.5-1a.7.7 0 0 0-.8-.3l-.9.3a5 5 0 0 1-2.4-2.4l.3-.9a.7.7 0 0 0-.3-.8l-1-.5c-.6-.2-1.2.2-1.1.9Z"/></svg>;
@@ -1471,10 +1472,15 @@ function UpdateBanner(){
     await Promise.all(['./', './index.html'].map(u=>fetch(u, { cache:'reload' }).catch(()=>{})));
     location.reload();
   }
+  // إجباري: شاشة فوق كل حاجة من غير زرار قفل، لحد ما التاجر يحدّث
   return (
-    <div className="bg-leaf-deep text-cream text-sm px-4 py-2 flex items-center justify-between gap-3">
-      <span className="font-bold">فيه نسخة جديدة من نوالتي</span>
-      <button onClick={update} disabled={busy} className="bg-cream text-leaf-deep font-bold px-3 py-1.5 rounded-lg text-xs shrink-0 disabled:opacity-60">{busy ? 'بيحدّث...' : 'حدّث دلوقتي'}</button>
+    <div className="fixed inset-0 z-[90] bg-ink/60 flex items-center justify-center p-4" role="alertdialog" aria-modal="true" aria-labelledby="upd-t">
+      <div className="bg-white rounded-3xl w-full max-w-sm p-6 text-center shadow-card-hover">
+        <ArtichokeMark className="w-14 h-14 mx-auto"/>
+        <h3 id="upd-t" className="font-bold text-xl text-leaf-deep mt-2">فيه نسخة جديدة من نوالتي</h3>
+        <p className="text-sm text-ink/70 mt-2 leading-relaxed">لازم تحدّث عشان تكمل. بياناتك مش هتتأثر.</p>
+        <button onClick={update} disabled={busy} autoFocus className="w-full bg-leaf-deep text-cream font-bold py-3 rounded-xl mt-5 disabled:opacity-60">{busy ? 'بيحدّث...' : 'حدّث دلوقتي'}</button>
+      </div>
     </div>
   );
 }
@@ -1580,7 +1586,6 @@ function Topbar({title, setMobileOpen, setPage}){
           <button onClick={()=>setPage('settings')} className="bg-cream text-ink font-bold px-3 py-1 rounded-lg text-xs whitespace-nowrap">امسحها</button>
         </div>
       )}
-      <UpdateBanner/>
       <InstallBanner/>
       {remind && (
         <div className="bg-gold text-white text-sm px-4 py-2 flex items-center justify-between gap-3 flex-wrap">
@@ -4669,6 +4674,7 @@ function SettingsPage({db, user, setUser}){
         </div>
       </div>
 
+      <PushCard card={card}/>
       {LOCAL_MODE && !isDemo() && <CloudBackupCard card={card}/>}
 
       {(isDemo() || !hasAnyData()) && <div className={card}>
@@ -4894,11 +4900,11 @@ async function sendQueued(sb, it){
         image_url = sb.storage.from('post-images').getPublicUrl(path).data.publicUrl;
       }
     }
-    chk(await sb.from('posts').insert({ type: it.type, body: it.body, image_url }));
-    blobDel(it.id);
+    const r = chk(await sb.from('posts').insert({ type: it.type, body: it.body, image_url }).select('id').single());
+    blobDel(it.id); notifyOthers(sb, 'post', r.data && r.data.id);
   }
-  else if(it.kind==='comment') chk(await sb.from('comments').insert({ post_id: it.post_id, body: it.body }));
-  else if(it.kind==='msg') chk(await sb.from('messages').insert({ recipient: it.recipient, body: it.body }));
+  else if(it.kind==='comment'){ const r = chk(await sb.from('comments').insert({ post_id: it.post_id, body: it.body }).select('id').single()); notifyOthers(sb, 'comment', r.data && r.data.id); }
+  else if(it.kind==='msg'){ const r = chk(await sb.from('messages').insert({ recipient: it.recipient, body: it.body }).select('id').single()); notifyOthers(sb, 'msg', r.data && r.data.id); }
   else if(it.kind==='like'){ const r = await sb.from('likes').insert({ post_id: it.post_id }); if(r.error && !/duplicate/i.test(r.error.message)) throw r.error; }
   else if(it.kind==='unlike') chk(await sb.from('likes').delete().eq('post_id', it.post_id).eq('user_id', it.uid));
 }
@@ -4960,6 +4966,68 @@ async function flushErrors(acc){
 function supportLink(name){
   const t = `السلام عليكم، عندي مشكلة في نوالتي:\n\n\n—\nالاسم: ${name || ''}\nالنسخة: ${APP_VERSION}\nالموبايل: ${deviceLabel()}`;
   return ADMIN_WHATSAPP + '?text=' + encodeURIComponent(t);
+}
+
+/* ---------- الإشعارات (Web Push) ---------- */
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushNeedsInstall = () => isIOS() && !isStandalone(); // الآيفون: الإشعارات للتطبيق المتثبّت بس
+const PUSH_PREFS_DEF = { posts:true, msgs:true, comments:true };
+const pushPrefs = () => { try{ return { ...PUSH_PREFS_DEF, ...JSON.parse(localStorage.getItem('souq_push_prefs') || '{}') }; }catch(e){ return { ...PUSH_PREFS_DEF }; } };
+function b64urlToBytes(s){ const p = '='.repeat((4 - s.length % 4) % 4); const b = atob((s + p).replace(/-/g,'+').replace(/_/g,'/')); return Uint8Array.from(b, c=>c.charCodeAt(0)); }
+async function pushKey(sb){
+  let k = localStorage.getItem('souq_push_key');
+  if(k) return k;
+  const { data, error } = await sb.functions.invoke('notify', { body:{ action:'key' } });
+  if(error || !data || !data.key) throw new Error('ماقدرناش نوصل لسيرفر الإشعارات');
+  localStorage.setItem('souq_push_key', data.key); return data.key;
+}
+async function pushSave(acc, sub){
+  const j = sub.toJSON();
+  const { error } = await acc.sb.from('push_subs').upsert({ endpoint: j.endpoint, user_id: acc.profile.id, p256dh: j.keys.p256dh, auth: j.keys.auth, prefs: pushPrefs(), updated_at: new Date().toISOString() });
+  if(error) throw error;
+  localStorage.setItem('souq_push', j.endpoint); localStorage.setItem('souq_push_sync', todayStr());
+}
+async function enablePush(acc){
+  if(!pushSupported()) throw new Error('الموبايل ده مابيدعمش الإشعارات');
+  if(pushNeedsInstall()) throw new Error('على الآيفون لازم تثبّت التطبيق الأول');
+  const perm = await Notification.requestPermission();
+  if(perm !== 'granted') throw new Error(perm==='denied' ? 'الإشعارات مقفولة من إعدادات المتصفح — افتحها من هناك' : 'لازم توافق على الإشعارات');
+  const reg = await navigator.serviceWorker.ready;
+  const key = await pushKey(acc.sb);
+  let sub = await reg.pushManager.getSubscription();
+  if(sub && sub.options && sub.options.applicationServerKey){
+    const cur = new Uint8Array(sub.options.applicationServerKey), want = b64urlToBytes(key);
+    if(cur.length !== want.length || cur.some((v,i)=>v!==want[i])){ await sub.unsubscribe(); sub = null; }
+  }
+  if(!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey: b64urlToBytes(key) });
+  await pushSave(acc, sub);
+  window.dispatchEvent(new Event('souq-push'));
+}
+async function disablePush(acc){
+  try{
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && await reg.pushManager.getSubscription();
+    if(sub){ await acc.sb.from('push_subs').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
+  }catch(e){}
+  localStorage.removeItem('souq_push'); window.dispatchEvent(new Event('souq-push'));
+}
+const pushOn = () => pushSupported() && Notification.permission==='granted' && !!localStorage.getItem('souq_push');
+// الاشتراك ممكن يتغير من المتصفح: نأكده مرة في اليوم
+async function pushRefresh(acc){
+  if(!pushOn() || !navigator.onLine || localStorage.getItem('souq_push_sync')===todayStr()) return;
+  const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription();
+  if(sub) await pushSave(acc, sub); else await enablePush(acc).catch(()=>{});
+}
+// بعد ما بوست/رسالة/تعليق يتنشر: السيرفر يبعت الإشعار للي يهمهم
+function notifyOthers(sb, kind, id){ if(id) sb.functions.invoke('notify', { body:{ kind, id } }).catch(()=>{}); }
+// فتح التطبيق من إشعار: ?open=market أو ?open=chat&with=...
+let PENDING_OPEN = null;
+function readOpen(href){
+  try{
+    const u = new URL(href || location.href); const o = u.searchParams.get('open');
+    if(!o) return null;
+    return { page:'market', chat: o==='chat' ? u.searchParams.get('with') : null };
+  }catch(e){ return null; }
 }
 
 /* ---------- نسخة الدفتر على السيرفر: صف واحد مضغوط لكل تاجر ---------- */
@@ -5066,7 +5134,7 @@ function SyncAgent(){
     window.addEventListener('souq-outbox', onOutbox);
     document.addEventListener('visibilitychange', onHide);
     askPersist();
-    const first = setTimeout(async ()=>{ flushOutbox(acc.sb); flushErrors(acc).catch(()=>{}); await checkForeign(acc).catch(()=>{}); backup(true); }, 6000);
+    const first = setTimeout(async ()=>{ flushOutbox(acc.sb); flushErrors(acc).catch(()=>{}); pushRefresh(acc).catch(()=>{}); await checkForeign(acc).catch(()=>{}); backup(true); }, 6000);
     return ()=>{ clearTimeout(first); window.removeEventListener('souq-error', onErr); clearTimeout(timer); window.removeEventListener('nawalty-changed', onChange); window.removeEventListener('online', onOnline); window.removeEventListener('souq-outbox', onOutbox); document.removeEventListener('visibilitychange', onHide); };
   }, [acc && acc.profile.id]);
   const [conflict,setC] = useState(null);
@@ -5163,6 +5231,19 @@ function MarketPage(){
   }, [sb, uidMe, tick.msgs]);
 
   const openChat = p => { setChatWith(p); setTab('inbox'); window.scrollTo(0,0); };
+  // جاي من إشعار رسالة: نفتح المحادثة على طول
+  useEffect(()=>{
+    const go = async ()=>{
+      const o = PENDING_OPEN; PENDING_OPEN = null;
+      if(!o || !o.chat) return;
+      setTab('inbox');
+      const cached = (souqCacheGet('inbox') || []).map(m=>m.sender===uidMe ? m.r : m.s).find(p=>p && p.id===o.chat);
+      if(cached) return openChat(cached);
+      const { data } = await sb.from('profiles').select(PROFILE_COLS).eq('id', o.chat).maybeSingle();
+      if(data) openChat(data);
+    };
+    go(); window.addEventListener('nawalty-open', go); return ()=>window.removeEventListener('nawalty-open', go);
+  }, []);
   return (
     <div className="p-3 md:p-8">
       <div className="max-w-2xl mx-auto space-y-3">
@@ -5181,6 +5262,7 @@ function MarketPage(){
         </div>
         {!me.banned && !me.name && <div className="bg-gold/15 text-gold-dark rounded-2xl px-4 py-3 text-sm font-bold flex items-center justify-between gap-3"><span>اكتب اسمك عشان التجار يعرفوك</span><button onClick={()=>setEditReq(n=>n+1)} className="bg-white text-gold-dark px-3 py-1.5 rounded-lg text-xs whitespace-nowrap">كمّل بياناتي</button></div>}
         {me.banned && <div className="bg-rust/10 text-rust rounded-2xl px-4 py-3 text-sm font-bold">حسابك موقوف من النشر والرسايل. لو في لبس <a href={ADMIN_WHATSAPP} target="_blank" rel="noopener" className="underline">كلم الإدارة</a>.</div>}
+        <PushPrompt/>
         {(!online || outbox.length>0) && (
           <div className="bg-white border border-leaf-line/40 rounded-2xl px-4 py-2.5 text-sm text-ink/70 flex items-center gap-2">
             <span className={`w-2 h-2 rounded-full shrink-0 ${online?'bg-leaf-bright':'bg-gold'}`}/>
@@ -5191,6 +5273,71 @@ function MarketPage(){
           ? <MarketFeed sb={sb} me={me} tick={tick.posts} commentsTick={tick.comments} onMessage={openChat} outbox={outbox} online={online}/>
           : <MarketInbox sb={sb} me={me} tick={tick.msgs} chatWith={chatWith} setChatWith={setChatWith} outbox={outbox} online={online}/>}
       </div>
+    </div>
+  );
+}
+
+// دعوة صغيرة في السوق: «فعّل الإشعارات»
+function PushPrompt(){
+  const acc = React.useContext(AccountCtx);
+  const [hide,setHide] = useState(()=>!pushSupported() || Notification.permission!=='default' || pushOn() || localStorage.getItem('souq_push_ask')==='off');
+  const [busy,setBusy] = useState(false);
+  if(hide) return null;
+  const ios = pushNeedsInstall();
+  async function on(){
+    if(ios){ window.dispatchEvent(new Event('nawalty-install-help')); return; }
+    setBusy(true);
+    try{ await enablePush(acc); notify('الإشعارات اتفعّلت'); setHide(true); }
+    catch(e){ notify(e.message, {tone:'error'}); setBusy(false); }
+  }
+  return (
+    <div className="bg-white border border-leaf-line/40 rounded-2xl px-4 py-3 flex items-center gap-3">
+      <span className="w-9 h-9 rounded-full bg-leaf-pale text-leaf-deep flex items-center justify-center shrink-0"><Icon name="bell" className="w-5 h-5"/></span>
+      <span className="flex-1 text-sm text-ink/80">{ios ? 'ثبّت التطبيق على الآيفون عشان توصلك إشعارات لما حد ينشر أو يبعتلك' : 'فعّل الإشعارات عشان تعرف أول ما حد ينشر أو يبعتلك'}</span>
+      <button onClick={on} disabled={busy} className="bg-leaf-deep text-cream font-bold px-3 py-1.5 rounded-lg text-xs shrink-0 disabled:opacity-60">{ios ? 'إزاي؟' : busy ? '...' : 'فعّل'}</button>
+      <button onClick={()=>{ localStorage.setItem('souq_push_ask','off'); setHide(true); }} className="text-ink/40 text-lg leading-none px-1" aria-label="اقفل">×</button>
+    </div>
+  );
+}
+
+function PushCard({ card }){
+  const acc = React.useContext(AccountCtx);
+  const [, force] = useState(0);
+  const [prefs,setPrefs] = useState(pushPrefs);
+  const [busy,setBusy] = useState(false);
+  useEffect(()=>{ const f = ()=>force(n=>n+1); window.addEventListener('souq-push', f); return ()=>window.removeEventListener('souq-push', f); }, []);
+  if(!acc) return null;
+  const on = pushOn();
+  const run = async fn => { setBusy(true); try{ await fn(); }catch(e){ notify(e.message || souqError(e), {tone:'error'}); } setBusy(false); };
+  async function toggle(k){
+    const next = { ...prefs, [k]: !prefs[k] }; setPrefs(next); localStorage.setItem('souq_push_prefs', JSON.stringify(next));
+    const ep = localStorage.getItem('souq_push');
+    if(ep) acc.sb.from('push_subs').update({ prefs: next }).eq('endpoint', ep).then(({error})=>{ if(error) notify(souqError(error), {tone:'error'}); });
+  }
+  const rows = [['posts','لما حد ينشر في السوق'],['msgs','لما حد يبعتلي رسالة'],['comments','لما حد يعلّق على بوستي']];
+  return (
+    <div className={card}>
+      <h3 className="font-bold text-leaf-deep mb-1">الإشعارات</h3>
+      {!pushSupported() ? <p className="text-sm text-ink/70">المتصفح ده مابيدعمش الإشعارات. افتح نوالتي من Chrome أو ثبّته على الموبايل.</p>
+      : pushNeedsInstall() ? (<>
+          <p className="text-sm text-ink/70 mb-3">على الآيفون الإشعارات بتشتغل بس لما التطبيق يكون متثبّت على الشاشة الرئيسية.</p>
+          <button onClick={()=>window.dispatchEvent(new Event('nawalty-install-help'))} className="bg-leaf-deep text-cream rounded-xl px-5 py-2.5 text-sm font-bold">إزاي أثبّته؟</button>
+        </>)
+      : (<>
+          <p className="text-sm text-ink/70 mb-3">{on ? 'الإشعارات شغالة على الموبايل ده، حتى والتطبيق مقفول.' : Notification.permission==='denied' ? 'الإشعارات مقفولة من إعدادات المتصفح. افتحها من هناك (القفل جنب الرابط ← الإشعارات ← سماح) وبعدين ارجع هنا.' : 'هيوصلك إشعار على الموبايل حتى والتطبيق مقفول.'}</p>
+          {on && <div className="space-y-2 mb-3">{rows.map(([k,l])=>(
+            <label key={k} className="flex items-center justify-between gap-3 text-sm text-ink/80 cursor-pointer">
+              <span>{l}</span>
+              <button type="button" role="switch" aria-checked={!!prefs[k]} onClick={()=>toggle(k)} className={`w-11 h-6 rounded-full p-0.5 flex ${prefs[k]?'bg-leaf-mid justify-start':'bg-ink/20 justify-end'}`}><span className="w-5 h-5 rounded-full bg-white shadow"/></button>
+            </label>
+          ))}</div>}
+          <div className="flex gap-2 flex-wrap">
+            {on ? (<>
+              <button disabled={busy} onClick={()=>run(async()=>{ const { data, error } = await acc.sb.functions.invoke('notify', { body:{ kind:'test' } }); if(error) throw error; notify(data && data.sent ? 'اتبعت — بص على الإشعارات' : 'مالقيناش الموبايل ده — جرب توقف وتفعّل تاني'); })} className="border border-leaf-line text-leaf-deep rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-50">جرّب إشعار</button>
+              <button disabled={busy} onClick={()=>run(()=>disablePush(acc))} className="text-ink/60 rounded-xl px-4 py-2.5 text-sm font-bold">وقّف الإشعارات</button>
+            </>) : Notification.permission!=='denied' && <button disabled={busy} onClick={()=>run(async()=>{ await enablePush(acc); notify('الإشعارات اتفعّلت'); })} className="bg-leaf-deep text-cream rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-50">{busy ? '...' : 'فعّل الإشعارات'}</button>}
+          </div>
+        </>)}
     </div>
   );
 }
@@ -5655,6 +5802,7 @@ function AccountGate({ children }){
   }, [sb, uid]);
   useEffect(()=>{ const f = ()=>{ if(sb && uid) loadProfile(); }; window.addEventListener('online', f); return ()=>window.removeEventListener('online', f); }, [sb, uid]);
   const signOut = async ()=>{
+    if(sb && profile) await disablePush({ sb, profile });
     localStorage.removeItem(PROFILE_CACHE); localStorage.removeItem(OUTBOX_KEY);
     Object.keys(localStorage).filter(k=>k.startsWith('souq_c_')).forEach(k=>localStorage.removeItem(k));
     await sb.auth.signOut({ scope:'local' }); setSession(null); };
@@ -5799,7 +5947,18 @@ function App(){
   const acc = React.useContext(AccountCtx);
   const [user,setUser] = useState(null);
   const [checking,setChecking] = useState(true);
-  const [page,setPage] = useState('dashboard');
+  const [page,setPage] = useState(()=>{
+    PENDING_OPEN = readOpen();
+    if(PENDING_OPEN){ try{ history.replaceState(null, '', location.pathname); }catch(e){} return PENDING_OPEN.page; }
+    return 'dashboard';
+  });
+  // التطبيق مفتوح والتاجر داس على إشعار
+  useEffect(()=>{
+    if(!('serviceWorker' in navigator)) return;
+    const f = e => { if(e.data && e.data.type==='open'){ const o = readOpen(e.data.url); if(o){ PENDING_OPEN = o; setPage(o.page); window.dispatchEvent(new Event('nawalty-open')); } } };
+    navigator.serviceWorker.addEventListener('message', f);
+    return ()=>navigator.serviceWorker.removeEventListener('message', f);
+  }, []);
   const [db,setDb] = useState(emptyDB());
   const [mobileOpen,setMobileOpen] = useState(false);
   const [locked,setLocked] = useState(()=>!!localStorage.getItem('nawalty_pin'));
@@ -5846,7 +6005,7 @@ function App(){
     return ()=>{ clearTimeout(t); ['click','keydown','touchstart'].forEach(ev=>window.removeEventListener(ev, reset)); };
   }, [locked]);
 
-  const shell = c => <>{c}<Toaster/><ConfirmHost/><InstallHelpHost/></>;
+  const shell = c => <>{c}<Toaster/><ConfirmHost/><InstallHelpHost/><UpdateBanner/></>;
   if(checking || cloud==='checking') return shell(<LoadingBox text="لحظة..."/>);
   if(cloud && cloud.meta) return shell(<CloudOffer meta={cloud.meta} hasLocal={cloud.hasLocal} onDone={()=>setCloud(null)}/>);
   if(locked && localStorage.getItem('nawalty_pin')) return shell(<LockScreen name={user && user.name} onUnlock={()=>setLocked(false)}/>);

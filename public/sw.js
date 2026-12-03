@@ -1,5 +1,5 @@
 // بيخلّي التطبيق يفتح من غير نت، وبيوفّر النت والسيرفر
-const CACHE = 'nawalty-v4';
+const CACHE = 'nawalty-v5';
 const IMG = 'souq-img-v1';
 const IMG_MAX = 200;
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
@@ -43,5 +43,26 @@ self.addEventListener('fetch', e => {
     const timeout = new Promise(res => setTimeout(() => res(cached), 3000));
     e.waitUntil(net.catch(() => {}));
     return Promise.race([net.catch(() => cached), timeout]);
+  })());
+});
+
+// إشعارات حقيقية: بوست جديد، رسالة، تعليق على بوستك
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'نوالتي', {
+    body: d.body || '', icon: 'icon-192.png', tag: d.tag || undefined, renotify: !!d.tag,
+    dir: 'rtl', lang: 'ar', data: { url: d.url || './' },
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const wins = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) {
+      if (w.url.startsWith(self.registration.scope)) { await w.focus(); w.postMessage({ type: 'open', url }); return; }
+    }
+    await clients.openWindow(url);
   })());
 });
