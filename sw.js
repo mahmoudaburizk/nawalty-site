@@ -1,5 +1,5 @@
 // بيخلّي التطبيق يفتح من غير نت، وبيوفّر النت والسيرفر
-const CACHE = 'nawalty-v9';
+const CACHE = 'nawalty-v10';
 const IMG = 'souq-img-v1';
 const IMG_MAX = 200;
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './logo.svg', './logo-light.svg', './logo-mark.svg'];
