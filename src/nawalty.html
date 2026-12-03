@@ -5001,9 +5001,11 @@ async function enablePush(acc){
   }
   if(!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey: b64urlToBytes(key) });
   await pushSave(acc, sub);
+  localStorage.removeItem('souq_push_off');
   window.dispatchEvent(new Event('souq-push'));
 }
-async function disablePush(acc){
+async function disablePush(acc, byUser){
+  if(byUser) localStorage.setItem('souq_push_off', '1'); // التاجر قفلها بنفسه: منرجعش نشغلها لوحدنا
   try{
     const reg = await navigator.serviceWorker.getRegistration();
     const sub = reg && await reg.pushManager.getSubscription();
@@ -5013,8 +5015,12 @@ async function disablePush(acc){
 }
 const pushOn = () => pushSupported() && Notification.permission==='granted' && !!localStorage.getItem('souq_push');
 // الاشتراك ممكن يتغير من المتصفح: نأكده مرة في اليوم
+const pushOffByUser = () => localStorage.getItem('souq_push_off')==='1';
 async function pushRefresh(acc){
-  if(!pushOn() || !navigator.onLine || localStorage.getItem('souq_push_sync')===todayStr()) return;
+  if(!pushSupported() || !navigator.onLine || pushOffByUser()) return;
+  // الإشعارات مفعّلة تلقائي: لو الموبايل سامح قبل كده نشترك من غير ما نسأل
+  if(Notification.permission==='granted' && !localStorage.getItem('souq_push')){ await enablePush(acc); return; }
+  if(!pushOn() || localStorage.getItem('souq_push_sync')===todayStr()) return;
   const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription();
   if(sub) await pushSave(acc, sub); else await enablePush(acc).catch(()=>{});
 }
@@ -5139,7 +5145,37 @@ function SyncAgent(){
   }, [acc && acc.profile.id]);
   const [conflict,setC] = useState(null);
   useEffect(()=>{ const f = ()=>setC(BK_CONFLICT); window.addEventListener('souq-conflict', f); return ()=>window.removeEventListener('souq-conflict', f); }, []);
-  return conflict ? <ConflictBox acc={acc} row={conflict}/> : null;
+  return conflict ? <ConflictBox acc={acc} row={conflict}/> : <PushAutoAsk acc={acc}/>;
+}
+
+// الإشعارات شغالة تلقائي: المتصفح لازم ياخد موافقة التاجر مرة واحدة، فبنطلبها أول ما يفتح التطبيق
+function PushAutoAsk({ acc }){
+  const [show,setShow] = useState(false);
+  const [busy,setBusy] = useState(false);
+  useEffect(()=>{
+    if(!acc || !pushSupported() || pushNeedsInstall() || pushOffByUser() || Notification.permission!=='default') return;
+    const later = +localStorage.getItem('souq_push_later') || 0;
+    if(Date.now() - later < 3*864e5) return; // قال «بعدين»: نسأل تاني بعد ٣ أيام
+    const t = setTimeout(()=>setShow(true), 3000);
+    return ()=>clearTimeout(t);
+  }, [acc && acc.profile.id]);
+  if(!show) return null;
+  async function ok(){
+    setBusy(true);
+    try{ await enablePush(acc); }catch(e){ /* رفض أو مفيش نت: هنحاول تاني بعدين */ }
+    setShow(false);
+  }
+  return (
+    <div className="fixed inset-0 z-[65] bg-ink/50 flex items-end md:items-center justify-center p-3" role="dialog" aria-modal="true">
+      <div className="bg-white rounded-3xl w-full max-w-sm p-6 text-center shadow-card-hover">
+        <span className="w-14 h-14 rounded-full bg-leaf-pale text-leaf-deep flex items-center justify-center mx-auto"><Icon name="bell" className="w-7 h-7"/></span>
+        <h3 className="font-bold text-lg text-leaf-deep mt-3">الإشعارات</h3>
+        <p className="text-sm text-ink/70 mt-2 leading-relaxed">هيوصلك إشعار لما حد ينشر في السوق، أو يبعتلك رسالة، أو يعلّق على بوستك. تقدر تقفلها في أي وقت من الإعدادات.</p>
+        <button onClick={ok} disabled={busy} className="w-full bg-leaf-deep text-cream font-bold py-3 rounded-xl mt-5 disabled:opacity-60">{busy ? 'لحظة...' : 'تمام'}</button>
+        <button onClick={()=>{ localStorage.setItem('souq_push_later', String(Date.now())); setShow(false); }} className="w-full text-ink/55 font-bold py-2.5 mt-1 text-sm">بعدين</button>
+      </div>
+    </div>
+  );
 }
 
 // نفس الحساب اتسجل على موبايلين: منرفعش فوق شغل الموبايل التاني من غير ما نسأل
@@ -5280,7 +5316,7 @@ function MarketPage(){
 // دعوة صغيرة في السوق: «فعّل الإشعارات»
 function PushPrompt(){
   const acc = React.useContext(AccountCtx);
-  const [hide,setHide] = useState(()=>!pushSupported() || Notification.permission!=='default' || pushOn() || localStorage.getItem('souq_push_ask')==='off');
+  const [hide,setHide] = useState(()=>!pushSupported() || !pushNeedsInstall() || localStorage.getItem('souq_push_ask')==='off');
   const [busy,setBusy] = useState(false);
   if(hide) return null;
   const ios = pushNeedsInstall();
@@ -5334,7 +5370,7 @@ function PushCard({ card }){
           <div className="flex gap-2 flex-wrap">
             {on ? (<>
               <button disabled={busy} onClick={()=>run(async()=>{ const { data, error } = await acc.sb.functions.invoke('notify', { body:{ kind:'test' } }); if(error) throw error; notify(data && data.sent ? 'اتبعت — بص على الإشعارات' : 'مالقيناش الموبايل ده — جرب توقف وتفعّل تاني'); })} className="border border-leaf-line text-leaf-deep rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-50">جرّب إشعار</button>
-              <button disabled={busy} onClick={()=>run(()=>disablePush(acc))} className="text-ink/60 rounded-xl px-4 py-2.5 text-sm font-bold">وقّف الإشعارات</button>
+              <button disabled={busy} onClick={()=>run(()=>disablePush(acc, true))} className="text-ink/60 rounded-xl px-4 py-2.5 text-sm font-bold">وقّف الإشعارات</button>
             </>) : Notification.permission!=='denied' && <button disabled={busy} onClick={()=>run(async()=>{ await enablePush(acc); notify('الإشعارات اتفعّلت'); })} className="bg-leaf-deep text-cream rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-50">{busy ? '...' : 'فعّل الإشعارات'}</button>}
           </div>
         </>)}
