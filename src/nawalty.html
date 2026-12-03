@@ -4538,6 +4538,12 @@ function Dashboard({db, user, setUser, setPage}){
 }
 
 /* ---------------------------------------------------------- SETTINGS ---------------------------------------------------------- */
+// كذا موبايل على نفس الدفتر: آخر مزامنة
+function SyncLine(){
+  const [at,setAt] = useState(()=>localStorage.getItem(SY_LAST));
+  useEffect(()=>{ const f = ()=>setAt(localStorage.getItem(SY_LAST)); window.addEventListener('souq-synced', f); return ()=>window.removeEventListener('souq-synced', f); }, []);
+  return <p className="text-xs text-ink/60 mb-3">تقدر تفتح حسابك على أكتر من موبايل (إنت وابنك أو المحاسب مثلًا): أي حاجة تتكتب على واحد بتظهر على التاني لما النت يبقى موجود.{at ? ` آخر مزامنة: ${new Date(at).toLocaleString('ar-EG-u-nu-latn', { hour:'numeric', minute:'2-digit' })}.` : ''}</p>;
+}
 function CloudBackupCard({ card }){
   const acc = React.useContext(AccountCtx);
   const online = useOnline();
@@ -4561,7 +4567,7 @@ function CloudBackupCard({ card }){
       <p className="text-xs text-ink/65 mb-3">{!ready ? 'هتبدأ تترفع أول ما النت يبقى موجود.' : at ? `آخر رفع: ${new Date(at).toLocaleString('ar-EG-u-nu-latn', { day:'numeric', month:'long', hour:'numeric', minute:'2-digit' })}` : 'لسه ما اترفعتش.'}</p>
       {kept===false && <p className="text-xs text-gold-dark font-bold mb-3">المتصفح ممكن يمسح بيانات الدفتر لو المساحة قلت. ثبّت التطبيق على الموبايل عشان يحافظ عليها.</p>}
       {kept===true && <p className="text-xs text-leaf-mid font-bold mb-3">المتصفح مش هيمسح بيانات الدفتر من الموبايل ده.</p>}
-      <p className="text-xs text-ink/60 mb-3">استخدم موبايل واحد بس للدفتر. لو فتحت حسابك على موبايل تاني، هننبهك قبل ما نسخة تمسح التانية.</p>
+      <SyncLine/>
       <button onClick={now} disabled={busy || !online || !ready} className="border border-leaf-line text-leaf-deep rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-50">{busy ? 'بيرفع...' : online ? 'ارفع دلوقتي' : 'مفيش نت'}</button>
     </div>
   );
@@ -5068,11 +5074,7 @@ async function cloudBackup(acc){
     const raw = ledgerSnapshot();
     const hash = await sha256(raw);
     if(hash === localStorage.getItem(BK_HASH)) return 'same'; // مفيش جديد: ولا طلب للسيرفر
-    if(BK_CONFLICT) return 'conflict';
-    // قبل ما نكتب: نتأكد إن مفيش موبايل تاني رفع شغل جديد (طلب صغير من غير محتوى الدفتر)
-    const cur = await acc.sb.from('ledger_backups').select('updated_at,device').eq('user_id', acc.profile.id).maybeSingle();
-    if(cur.error) throw cur.error;
-    if(isForeign(cur.data)){ setConflict(cur.data); return 'conflict'; }
+    // كذا موبايل على نفس الدفتر بقوا بيتزامنوا، فالنسخة دي احتياطي بس: آخر نسخة هي اللي بتتحفظ
     const data = await gzipB64(raw);
     const at = new Date().toISOString();
     const { error } = await acc.sb.from('ledger_backups').upsert({ user_id: acc.profile.id, data, bytes: raw.length, hash, device: deviceId(), updated_at: at });
@@ -5117,6 +5119,152 @@ async function checkForeign(acc){
 }
 const cloudDaysAgo = () => { const t = localStorage.getItem(BK_AT); return t ? (Date.now()-new Date(t).getTime())/864e5 : Infinity; };
 
+/* ---------- مزامنة الدفتر بين كذا موبايل لنفس التاجر ---------- */
+// كل حساب/قيد/دفعة صف لوحده على السيرفر. كل موبايل بيرفع اللي اتغير عنده بس، ويسحب اللي اتغير عند غيره بس
+// لو نفس الحاجة اتعدلت على موبايلين قبل ما يتزامنوا: آخر واحد اتزامن هو اللي بيكسب
+const SY_BASE = 'souq_sy_base', SY_REV = 'souq_sy_rev', SY_AT = 'souq_sy_at', SY_USER = 'souq_sy_user', SY_LAST = 'souq_sy_last';
+function syCanon(v){
+  if(Array.isArray(v)) return '[' + v.map(syCanon).join(',') + ']';
+  if(v && typeof v === 'object') return '{' + Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k) + ':' + syCanon(v[k])).join(',') + '}';
+  return v === undefined ? 'null' : JSON.stringify(v);
+}
+function syHash(d){
+  const s = syCanon(d); let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for(let i=0;i<s.length;i++){ const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1>>>16), 2246822507) ^ Math.imul(h2 ^ (h2>>>13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2>>>16), 2246822507) ^ Math.imul(h1 ^ (h1>>>13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1>>>0)).toString(36);
+}
+// قايمة كل عنصر فيها له id: كل عنصر بيبقى صف لوحده
+const sySplit = a => Array.isArray(a) && a.every(x=>x && typeof x==='object' && !Array.isArray(x) && (typeof x.id==='string' || typeof x.id==='number') && String(x.id) !== '' && !String(x.id).includes('/'));
+function syKeys(){ const ks = []; for(let i=0;i<localStorage.length;i++){ const k = localStorage.key(i); if(k && k.startsWith('nawalty_db_')) ks.push(k.slice(11)); } return ks; }
+// الدفتر كله كصفوف: «key» أو «key/id» أو «key/id/field/childId»
+function syFlatten(){
+  const out = new Map();
+  for(const key of syKeys()){
+    if(key.includes('/')) continue;
+    const val = localStoreGet(key, null);
+    if(val === null) continue;
+    if(!sySplit(val)){ out.set(key, { data: val, o: 0 }); continue; }
+    val.forEach((r, i)=>{
+      const pid = key + '/' + r.id, d = {};
+      for(const f of Object.keys(r)){
+        const v = r[f];
+        if(f !== 'id' && !f.includes('/') && Array.isArray(v) && sySplit(v)){ d[f] = []; v.forEach((c, j)=>out.set(pid + '/' + f + '/' + c.id, { data: c, o: j })); }
+        else d[f] = v;
+      }
+      out.set(pid, { data: d, o: i });
+    });
+  }
+  return out;
+}
+const syH = e => e.h || (e.h = syHash(e.data));
+// نطبّق اللي جه من موبايل تاني على الدفتر اللي هنا
+function syApply(rows){
+  const W = {}, gone = {};
+  const list = key => { if(!(key in W)){ const v = localStoreGet(key, []); W[key] = Array.isArray(v) ? v : []; } return W[key]; };
+  const same = (x, id) => x && String(x.id) === id;
+  const put = (arr, item, id, o) => { const i = arr.findIndex(x=>same(x, id)); if(i >= 0) arr[i] = item; else arr.splice(Math.min(Math.max(o||0, 0), arr.length), 0, item); };
+  const depth = r => r.id.split('/').length;
+  const ups = rows.filter(r=>!r.deleted).sort((a, b)=>depth(a) - depth(b));
+  const dels = rows.filter(r=>r.deleted).sort((a, b)=>depth(b) - depth(a));
+  const done = [];
+  for(const r of ups){
+    const p = r.id.split('/');
+    if(p.length === 1){ W[p[0]] = r.data; delete gone[p[0]]; done.push(r); continue; }
+    const arr = list(p[0]);
+    if(p.length === 2){
+      const old = arr.find(x=>same(x, p[1]));
+      const item = { ...r.data };
+      if(old) for(const f of Object.keys(item)) if(Array.isArray(item[f]) && item[f].length === 0 && Array.isArray(old[f]) && sySplit(old[f])) item[f] = old[f];
+      put(arr, item, p[1], r.o); done.push(r);
+    } else if(p.length === 4){
+      const par = arr.find(x=>same(x, p[1]));
+      if(!par) continue; // الحساب نفسه اتمسح هنا
+      if(!Array.isArray(par[p[2]])) par[p[2]] = [];
+      put(par[p[2]], r.data, p[3], r.o); done.push(r);
+    }
+  }
+  for(const r of dels){
+    const p = r.id.split('/');
+    if(p.length === 1){ W[p[0]] = undefined; gone[p[0]] = true; done.push(r); continue; }
+    const arr = list(p[0]);
+    if(p.length === 2){ const i = arr.findIndex(x=>same(x, p[1])); if(i >= 0) arr.splice(i, 1); done.push(r); }
+    else if(p.length === 4){ const par = arr.find(x=>same(x, p[1])); if(par && Array.isArray(par[p[2]])) par[p[2]] = par[p[2]].filter(x=>!same(x, p[3])); done.push(r); }
+  }
+  for(const k of Object.keys(W)){
+    if(gone[k]) localStorage.removeItem('nawalty_db_' + k);
+    else localStorage.setItem('nawalty_db_' + k, JSON.stringify(W[k]));
+  }
+  return done;
+}
+const syncReady = acc => cloudBackupReady(acc);
+let SY_RUN = null, SY_AGAIN = false;
+function ledgerSync(acc){
+  if(SY_RUN){ SY_AGAIN = true; return SY_RUN; }
+  SY_RUN = (async ()=>{ try{ let n = 0; do{ SY_AGAIN = false; await syncOnce(acc); } while(SY_AGAIN && ++n < 3); } finally { SY_RUN = null; } })();
+  return SY_RUN;
+}
+async function syncOnce(acc){
+  if(!syncReady(acc) || !navigator.onLine) return 'skip';
+  const me = acc.profile.id, sb = acc.sb, dev = deviceId().split('|')[0];
+  if(localStorage.getItem(SY_USER) !== me){ [SY_BASE, SY_REV, SY_AT].forEach(k=>localStorage.removeItem(k)); localStorage.setItem(SY_USER, me); }
+  let base; try{ base = JSON.parse(localStorage.getItem(SY_BASE) || '{}'); }catch(e){ base = {}; }
+  const saveBase = ()=>localStorage.setItem(SY_BASE, JSON.stringify(base));
+  const fresh = !localStorage.getItem(SY_REV);
+  const rev0 = +localStorage.getItem(SY_REV) || 0;
+  const lastAt = localStorage.getItem(SY_AT);
+  const startedAt = Date.now();
+
+  // ١) نسحب اللي اتغير عند الموبايلات التانية (ومعاه آخر ١٠ دقايق احتياطي لو حاجة اتأخرت)
+  const got = new Map(); let maxRev = rev0, from = rev0, first = true;
+  for(;;){
+    let q = sb.from('ledger_items').select('id,data,o,deleted,rev').eq('user_id', me).order('rev').limit(1000);
+    if(!fresh) q = q.neq('dev', dev);
+    if(first && lastAt) q = q.or(`rev.gt.${from},updated_at.gt."${new Date(+lastAt - 10*60*1000).toISOString()}"`);
+    else q = q.gt('rev', from);
+    const { data, error } = await q;
+    if(error) throw error;
+    for(const r of data){ got.set(r.id, r); if(r.rev > maxRev) maxRev = r.rev; if(r.rev > from) from = r.rev; }
+    first = false;
+    if(data.length < 1000) break;
+  }
+
+  // ٢) ندمج: لو الحاجة اتعدلت هنا كمان ومارفعناهاش لسه، اللي هنا بيكسب (هيترفع دلوقتي)
+  let L = syFlatten();
+  const take = [];
+  for(const r of got.values()){
+    const rh = r.deleted ? null : syHash(r.data);
+    const le = L.get(r.id), lh = le ? syH(le) : null;
+    if(lh === rh){ if(rh) base[r.id] = rh; else delete base[r.id]; continue; }
+    if(r.id in base && lh !== base[r.id]) continue;
+    r._h = rh; take.push(r);
+  }
+  if(take.length){
+    for(const r of syApply(take)){ if(r._h) base[r.id] = r._h; else delete base[r.id]; }
+    saveBase();
+    L = syFlatten();
+    window.dispatchEvent(new Event('nawalty-changed'));
+    window.dispatchEvent(new Event('nawalty-remote'));
+  }
+  localStorage.setItem(SY_REV, String(maxRev)); localStorage.setItem(SY_AT, String(startedAt)); saveBase();
+
+  // ٣) نرفع اللي اتغير هنا بس
+  const ups = [];
+  for(const [id, e] of L){ const h = syH(e); if(base[id] !== h) ups.push({ row:{ user_id:me, id, data:e.data, o:e.o, deleted:false, dev }, h }); }
+  for(const id of Object.keys(base)) if(!L.has(id)) ups.push({ row:{ user_id:me, id, data:null, o:0, deleted:true, dev }, h:null });
+  for(let i=0;i<ups.length;i+=400){
+    const part = ups.slice(i, i+400);
+    const { error } = await sb.from('ledger_items').upsert(part.map(x=>x.row), { onConflict:'user_id,id' });
+    if(error) throw error;
+    for(const x of part){ if(x.h) base[x.row.id] = x.h; else delete base[x.row.id]; }
+    saveBase();
+  }
+  localStorage.setItem(SY_LAST, new Date().toISOString());
+  window.dispatchEvent(new Event('souq-synced'));
+  return { pulled: take.length, pushed: ups.length };
+}
+
 // شغال في الخلفية طول ما التطبيق مفتوح: يبعت الصادر، ويرفع نسخة الدفتر لما يتغير (مرة كل ١٠ دقايق على الأكتر)
 function SyncAgent(){
   const acc = React.useContext(AccountCtx);
@@ -5129,19 +5277,26 @@ function SyncAgent(){
       lastUp = Date.now();
       cloudBackup(acc).then(r=>{ if(r==='sent' || r==='same') dirty = false; }).catch(()=>{});
     };
-    const onChange = ()=>{ dirty = true; clearTimeout(timer); timer = setTimeout(()=>backup(false), 2*60*1000); };
-    const onOnline = ()=>{ flushOutbox(acc.sb); backup(true); flushErrors(acc).catch(()=>{}); };
+    // المزامنة: بعد أي تعديل بـ٤ ثواني، ولما التطبيق يرجع قدامه، وكل دقيقة ونص وهو مفتوح
+    let syT = null, lastSync = 0;
+    const sync = ()=>{ lastSync = Date.now(); ledgerSync(acc).catch(()=>{}); };
+    const onChange = ()=>{ dirty = true; clearTimeout(timer); timer = setTimeout(()=>backup(false), 2*60*1000); clearTimeout(syT); syT = setTimeout(sync, 4000); };
+    const onOnline = ()=>{ flushOutbox(acc.sb); sync(); backup(true); flushErrors(acc).catch(()=>{}); };
+    const tick = setInterval(()=>{ if(document.visibilityState==='visible' && Date.now()-lastSync > 85*1000) sync(); }, 15*1000);
+    const onShow = ()=>{ if(document.visibilityState==='visible' && Date.now()-lastSync > 20*1000) sync(); };
+    document.addEventListener('visibilitychange', onShow);
     const onErr = ()=>{ setTimeout(()=>flushErrors(acc).catch(()=>{}), 2000); };
     window.addEventListener('souq-error', onErr);
     const onOutbox = ()=>{ setTimeout(()=>flushOutbox(acc.sb), 300); };
-    const onHide = ()=>{ if(document.visibilityState==='hidden' && Date.now()-lastUp > 60*1000) backup(true); };
+    const onHide = ()=>{ if(document.visibilityState==='hidden'){ if(syT){ clearTimeout(syT); syT = null; sync(); } if(Date.now()-lastUp > 60*1000) backup(true); } };
     window.addEventListener('nawalty-changed', onChange);
     window.addEventListener('online', onOnline);
     window.addEventListener('souq-outbox', onOutbox);
     document.addEventListener('visibilitychange', onHide);
     askPersist();
-    const first = setTimeout(async ()=>{ flushOutbox(acc.sb); flushErrors(acc).catch(()=>{}); pushRefresh(acc).catch(()=>{}); await checkForeign(acc).catch(()=>{}); backup(true); }, 6000);
-    return ()=>{ clearTimeout(first); window.removeEventListener('souq-error', onErr); clearTimeout(timer); window.removeEventListener('nawalty-changed', onChange); window.removeEventListener('online', onOnline); window.removeEventListener('souq-outbox', onOutbox); document.removeEventListener('visibilitychange', onHide); };
+    const first0 = setTimeout(sync, 1200);
+    const first = setTimeout(async ()=>{ flushOutbox(acc.sb); flushErrors(acc).catch(()=>{}); pushRefresh(acc).catch(()=>{}); backup(true); }, 6000);
+    return ()=>{ clearTimeout(first0); clearTimeout(syT); clearInterval(tick); document.removeEventListener('visibilitychange', onShow); clearTimeout(first); window.removeEventListener('souq-error', onErr); clearTimeout(timer); window.removeEventListener('nawalty-changed', onChange); window.removeEventListener('online', onOnline); window.removeEventListener('souq-outbox', onOutbox); document.removeEventListener('visibilitychange', onHide); };
   }, [acc && acc.profile.id]);
   const [conflict,setC] = useState(null);
   useEffect(()=>{ const f = ()=>setC(BK_CONFLICT); window.addEventListener('souq-conflict', f); return ()=>window.removeEventListener('souq-conflict', f); }, []);
@@ -5273,9 +5428,9 @@ function CloudOffer({ meta, hasLocal, onDone }){
   return (
     <AccountShell title="نوالتي" sub="لقينا دفترك على السيرفر">
       <p className="text-ink/80 leading-relaxed">آخر نسخة اترفعت <b>{when}</b>.</p>
-      <p className="text-sm text-ink/60 mt-1">{hasLocal ? 'وعلى الجهاز ده بيانات تانية. لو رجّعت نسخة السيرفر، اللي على الجهاز هيتنزّل كملف احتياطي الأول.' : 'رجّعها وكمّل من مكان ما وقفت.'}</p>
+      <p className="text-sm text-ink/60 mt-1">{hasLocal ? 'وعلى الجهاز ده بيانات تانية. تقدر ترجّع دفترك بس (واللي هنا يتنزّل كملف احتياطي الأول)، أو تضم الاتنين في دفتر واحد.' : 'رجّعه وكمّل من مكان ما وقفت. بعد كده أي حاجة تكتبها هنا أو على موبايلك التاني بتظهر على الاتنين.'}</p>
       <button onClick={restore} disabled={busy} className="w-full bg-leaf-deep text-cream font-bold py-3 rounded-xl mt-5 disabled:opacity-60">{busy ? 'بيرجّع...' : 'رجّع دفتري'}</button>
-      <button onClick={keep} disabled={busy} className="w-full border border-leaf-line text-ink/70 font-bold py-3 rounded-xl mt-2">{hasLocal ? 'خلّي اللي على الجهاز ده' : 'ابدأ دفتر جديد'}</button>
+      {hasLocal && <button onClick={keep} disabled={busy} className="w-full border border-leaf-line text-ink/70 font-bold py-3 rounded-xl mt-2">ضم اللي على الجهاز ده لدفتري</button>}
     </AccountShell>
   );
 }
@@ -6045,6 +6200,18 @@ function App(){
     return ()=>navigator.serviceWorker.removeEventListener('message', f);
   }, []);
   const [db,setDb] = useState(emptyDB());
+  const [dataVer,setDataVer] = useState(0);
+  // تعديلات جت من موبايل تاني: نحدّث الصفحة، بس مش وهو بيكتب أو فاتح نافذة
+  useEffect(()=>{
+    let t = null;
+    const busy = ()=>{ const a = document.activeElement; return (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || document.querySelector('[role=dialog]'); };
+    const f = ()=>{ clearTimeout(t); if(busy()){ t = setTimeout(f, 3000); return; }
+      apiFetch('/api/me').then(u=>{ if(u && u.name) setUser(u); }).catch(()=>{});
+      loadPriceTables().then(x=>setDb(prev=>({...prev, ...x}))).catch(()=>{});
+      setDataVer(v=>v+1); };
+    window.addEventListener('nawalty-remote', f);
+    return ()=>{ clearTimeout(t); window.removeEventListener('nawalty-remote', f); };
+  }, []);
   const [mobileOpen,setMobileOpen] = useState(false);
   const [locked,setLocked] = useState(()=>!!localStorage.getItem('nawalty_pin'));
   const [pricesReady,setPricesReady] = useState(false);
@@ -6126,7 +6293,7 @@ function App(){
         onLogout={!LOCAL_MODE ? ()=>{ setToken(null); setUser(null); setDb(emptyDB()); setPage('dashboard'); } : async ()=>{ if(await askConfirm('تخرج من حسابك؟ حساباتك هتفضل محفوظة على الجهاز ده.', { confirmText:'اخرج' })) acc.signOut(); }}/>
       <main className="flex-1 min-w-0 pb-24 md:pb-0">
         <Topbar title={titleMap[page]} setMobileOpen={setMobileOpen} setPage={setPage}/>
-        <div key={page}>{content}</div>
+        <div key={page+'|'+dataVer}>{content}</div>
       </main>
       <BottomNav page={page} setPage={setPage} setMobileOpen={setMobileOpen}/>
     </div>
