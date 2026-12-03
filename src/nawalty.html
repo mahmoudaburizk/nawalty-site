@@ -205,7 +205,7 @@ function localStoreGet(key, def=[]){
   } catch(e) { return def; }
 }
 function localStoreSet(key, val){
-  try { localStorage.setItem('nawalty_db_' + key, JSON.stringify(val)); }
+  try { localStorage.setItem('nawalty_db_' + key, JSON.stringify(val)); window.dispatchEvent(new Event('nawalty-changed')); }
   catch(e){
     // المساحة خلصت: نبلغ بدل ما البيانات تضيع من غير ما حد يعرف
     notify('مساحة التخزين في المتصفح خلصت — البيانات دي ماتحفظتش. نزّل نسخة احتياطية واقفل الموسم من «الإعدادات».', {tone:'error', duration:15000});
@@ -1469,7 +1469,9 @@ function BottomNav({page, setPage, setMobileOpen}){
 
 function Topbar({title, setMobileOpen, setPage}){
   const days = LOCAL_MODE ? daysSinceBackup() : 0;
-  const remind = LOCAL_MODE && days >= 7 && hasAnyData() && !isDemo();
+  const online = useOnline();
+  // لو الدفتر بيترفع على السيرفر أول بأول، مفيش داعي نفكّره ينزّل ملف
+  const remind = LOCAL_MODE && days >= 7 && cloudDaysAgo() > 7 && hasAnyData() && !isDemo();
   return (
     <div className="sticky top-0 z-20">
       <div className="flex items-center justify-between md:justify-end gap-3 px-4 py-3 border-b border-leaf-line/40 bg-cream/90 backdrop-blur">
@@ -1478,6 +1480,7 @@ function Topbar({title, setMobileOpen, setPage}){
         </button>
         <h2 className="font-display text-2xl text-leaf-deep md:hidden truncate">{title}</h2>
         <div className="flex items-center gap-3">
+          {!online && <span className="text-xs font-bold rounded-full px-2.5 py-1 bg-gold/15 text-gold-dark whitespace-nowrap" title="الدفتر شغال عادي، والسوق والنسخة هيتبعتوا لما النت يرجع">من غير نت</span>}
           <div className="hidden md:block text-sm text-ink/65">{new Date().toLocaleDateString('ar-EG-u-nu-latn',{weekday:'long', year:'numeric', month:'long', day:'numeric'})}</div>
         </div>
       </div>
@@ -4438,6 +4441,30 @@ function Dashboard({db, user, setUser, setPage}){
 }
 
 /* ---------------------------------------------------------- SETTINGS ---------------------------------------------------------- */
+function CloudBackupCard({ card }){
+  const acc = React.useContext(AccountCtx);
+  const online = useOnline();
+  const [at,setAt] = useState(()=>localStorage.getItem(BK_AT));
+  const [busy,setBusy] = useState(false);
+  useEffect(()=>{ const f = ()=>setAt(localStorage.getItem(BK_AT)); window.addEventListener('souq-backup', f); return ()=>window.removeEventListener('souq-backup', f); }, []);
+  if(!acc) return null;
+  const ready = cloudBackupReady(acc);
+  async function now(){
+    setBusy(true);
+    try{ const r = await cloudBackup(acc); notify(r==='same' ? 'النسخة اللي على السيرفر هي آخر حاجة' : 'اترفعت'); setAt(localStorage.getItem(BK_AT)); }
+    catch(e){ notify(souqError(e), {tone:'error'}); }
+    setBusy(false);
+  }
+  return (
+    <div className={card}>
+      <h3 className="font-bold text-leaf-deep mb-1">نسخة على السيرفر</h3>
+      <p className="text-sm text-ink/75 mb-3">الدفتر شغال على الموبايل حتى من غير نت. ولما النت يبقى موجود، نسخة مضغوطة منه بتترفع لوحدها على حسابك. لو غيّرت الموبايل، ادخل بنفس الرقم وهيرجعلك.</p>
+      <p className="text-xs text-ink/65 mb-3">{!ready ? 'هتبدأ تترفع أول ما النت يبقى موجود.' : at ? `آخر رفع: ${new Date(at).toLocaleString('ar-EG-u-nu-latn', { day:'numeric', month:'long', hour:'numeric', minute:'2-digit' })}` : 'لسه ما اترفعتش.'}</p>
+      <button onClick={now} disabled={busy || !online || !ready} className="border border-leaf-line text-leaf-deep rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-50">{busy ? 'بيرفع...' : online ? 'ارفع دلوقتي' : 'مفيش نت'}</button>
+    </div>
+  );
+}
+
 function SettingsPage({db, user, setUser}){
   const [audit,setAudit] = useState(()=>auditRead().slice(0,150));
   const [auditFilter,setAuditFilter] = useState('');
@@ -4544,6 +4571,8 @@ function SettingsPage({db, user, setUser}){
           <input ref={fileRef} type="file" accept=".json,application/json" onChange={importFile} className="hidden"/>
         </div>
       </div>
+
+      {LOCAL_MODE && !isDemo() && <CloudBackupCard card={card}/>}
 
       <div className={card}>
         <h3 className="font-bold text-leaf-deep mb-1">البيانات التجريبية</h3>
@@ -4699,47 +4728,216 @@ async function shrinkImage(file){
   const url = URL.createObjectURL(file);
   try{
     const img = await new Promise((res,rej)=>{ const i = new Image(); i.onload=()=>res(i); i.onerror=()=>rej(new Error('الصورة دي مش مفهومة')); i.src = url; });
-    const r = Math.min(1, 1280/Math.max(img.width, img.height));
+    const r = Math.min(1, 1080/Math.max(img.width, img.height));
     const c = document.createElement('canvas'); c.width = Math.round(img.width*r); c.height = Math.round(img.height*r);
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    return await new Promise(res=>c.toBlob(res, 'image/jpeg', 0.82));
+    return await new Promise(res=>c.toBlob(res, 'image/jpeg', 0.75));
   } finally { URL.revokeObjectURL(url); }
 }
 const storagePath = url => { const k = '/post-images/'; const i = (url||'').indexOf(k); return i<0 ? null : decodeURIComponent(url.slice(i+k.length)); };
 
+/* ---------- من غير نت: كاش للعرض + صندوق صادر بيتبعت لوحده لما النت يرجع ---------- */
+const isNetErr = e => !navigator.onLine || /fetch|network|load failed|timeout|offline/i.test((e && (e.message || e.name)) || String(e||''));
+function useOnline(){
+  const [on,setOn] = useState(navigator.onLine);
+  useEffect(()=>{ const a=()=>setOn(true), b=()=>setOn(false); window.addEventListener('online',a); window.addEventListener('offline',b); return ()=>{ window.removeEventListener('online',a); window.removeEventListener('offline',b); }; }, []);
+  return on;
+}
+const souqCacheGet = (k, def=null) => { try{ const v = localStorage.getItem('souq_c_'+k); return v ? JSON.parse(v) : def; }catch(e){ return def; } };
+const souqCacheSet = (k, v) => { try{ localStorage.setItem('souq_c_'+k, JSON.stringify(v)); }catch(e){ /* الكاش مش أساسي */ } };
+// كاش بمفاتيح محدودة العدد (تعليقات البوستات، المحادثات)
+function souqCacheMapSet(k, id, v, max=20){
+  const m = souqCacheGet(k, {}); delete m[id]; m[id] = v;
+  const ids = Object.keys(m); ids.slice(0, Math.max(0, ids.length-max)).forEach(x=>delete m[x]);
+  souqCacheSet(k, m);
+}
+// الصور اللي مستنية تتبعت بتتحفظ في IndexedDB عشان ماتاكلش مساحة الدفتر
+function souqIdb(){ return new Promise((res,rej)=>{ const r = indexedDB.open('souq', 1); r.onupgradeneeded = ()=>r.result.createObjectStore('blobs'); r.onsuccess = ()=>res(r.result); r.onerror = ()=>rej(r.error); }); }
+async function blobStore(mode, fn){ const d = await souqIdb(); return new Promise((res,rej)=>{ const t = d.transaction('blobs', mode); const r = fn(t.objectStore('blobs')); t.oncomplete = ()=>res(r && r.result); t.onerror = ()=>rej(t.error); }); }
+const blobPut = (k,v) => blobStore('readwrite', s=>s.put(v,k));
+const blobGet = k => blobStore('readonly', s=>s.get(k));
+const blobDel = k => blobStore('readwrite', s=>s.delete(k)).catch(()=>{});
+
+const OUTBOX_KEY = 'souq_outbox';
+const outboxRead = () => { try{ return JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]'); }catch(e){ return []; } };
+function outboxWrite(list){
+  try{ localStorage.setItem(OUTBOX_KEY, JSON.stringify(list)); }catch(e){ throw new Error('مساحة الجهاز مش كفاية'); }
+  window.dispatchEvent(new Event('souq-outbox'));
+}
+function outboxAdd(item){
+  const list = outboxRead();
+  // لايك وبعده إلغاء لايك (أو العكس) قبل ما يتبعتوا = ولا حاجة
+  if(item.kind==='like' || item.kind==='unlike'){
+    const i = list.findIndex(x=>(x.kind==='like'||x.kind==='unlike') && x.post_id===item.post_id);
+    if(i>=0){ list.splice(i,1); outboxWrite(list); return null; }
+  }
+  const it = { id: 'q'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), at: new Date().toISOString(), ...item };
+  list.push(it); outboxWrite(list); return it;
+}
+async function outboxCancel(id){ outboxWrite(outboxRead().filter(x=>x.id!==id)); blobDel(id); }
+function useOutbox(){
+  const [list,setList] = useState(outboxRead);
+  useEffect(()=>{ const f = ()=>setList(outboxRead()); window.addEventListener('souq-outbox', f); window.addEventListener('storage', f); return ()=>{ window.removeEventListener('souq-outbox', f); window.removeEventListener('storage', f); }; }, []);
+  return list;
+}
+// حاجة اتبعتت أو بيانات جديدة اتجابت: الشاشات المفتوحة تحدّث نفسها
+const souqSynced = () => window.dispatchEvent(new Event('souq-synced'));
+function useSouqSynced(fn){ useEffect(()=>{ window.addEventListener('souq-synced', fn); return ()=>window.removeEventListener('souq-synced', fn); }); }
+
+async function sendQueued(sb, it){
+  const chk = r => { if(r.error) throw r.error; return r; };
+  if(it.kind==='post'){
+    let image_url = null;
+    if(it.hasImage){
+      const blob = await blobGet(it.id);
+      if(blob){
+        const path = `${it.uid}/${it.id}.jpg`;
+        const up = await sb.storage.from('post-images').upload(path, blob, { contentType:'image/jpeg', upsert:false });
+        if(up.error && !/exists|duplicate/i.test(up.error.message||'')) throw up.error;
+        image_url = sb.storage.from('post-images').getPublicUrl(path).data.publicUrl;
+      }
+    }
+    chk(await sb.from('posts').insert({ type: it.type, body: it.body, image_url }));
+    blobDel(it.id);
+  }
+  else if(it.kind==='comment') chk(await sb.from('comments').insert({ post_id: it.post_id, body: it.body }));
+  else if(it.kind==='msg') chk(await sb.from('messages').insert({ recipient: it.recipient, body: it.body }));
+  else if(it.kind==='like'){ const r = await sb.from('likes').insert({ post_id: it.post_id }); if(r.error && !/duplicate/i.test(r.error.message)) throw r.error; }
+  else if(it.kind==='unlike') chk(await sb.from('likes').delete().eq('post_id', it.post_id).eq('user_id', it.uid));
+}
+let FLUSHING = false;
+async function flushOutbox(sb){
+  if(FLUSHING || !sb || !navigator.onLine) return;
+  FLUSHING = true; let sent = 0;
+  try{
+    for(;;){
+      const it = outboxRead()[0]; if(!it) break;
+      try{ await sendQueued(sb, it); sent++; }
+      catch(e){
+        if(isNetErr(e)) break; // النت قطع: نستنى المرة الجاية
+        notify('ماتبعتش: '+souqError(e), {tone:'error'});
+      }
+      outboxWrite(outboxRead().filter(x=>x.id!==it.id));
+    }
+  } finally { FLUSHING = false; }
+  if(sent) souqSynced();
+}
+
+/* ---------- نسخة الدفتر على السيرفر: صف واحد مضغوط لكل تاجر ---------- */
+const BK_HASH = 'souq_bk_hash', BK_AT = 'souq_bk_at', BK_OK = 'souq_bk_ok';
+function bytesToB64(buf){ const b = new Uint8Array(buf); let s = ''; for(let i=0;i<b.length;i+=0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i+0x8000)); return btoa(s); }
+async function gzipB64(str){ return bytesToB64(await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); }
+async function gunzipB64(b64){ const bin = atob(b64); const b = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) b[i] = bin.charCodeAt(i); return await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); }
+async function sha256(str){ return bytesToB64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str))); }
+function ledgerSnapshot(){ const d = collectBackup().data; delete d.nawalty_last_backup; return JSON.stringify(d); }
+const cloudBackupReady = acc => !!(acc && LOCAL_MODE && !isDemo() && localStorage.getItem(BK_OK)===acc.profile.id && localStorage.getItem('nawalty_db_user'));
+let BK_RUNNING = false;
+async function cloudBackup(acc){
+  if(BK_RUNNING || !cloudBackupReady(acc) || !navigator.onLine || typeof CompressionStream==='undefined') return 'skip';
+  BK_RUNNING = true;
+  try{
+    const raw = ledgerSnapshot();
+    const hash = await sha256(raw);
+    if(hash === localStorage.getItem(BK_HASH)) return 'same'; // مفيش جديد: ولا طلب للسيرفر
+    const data = await gzipB64(raw);
+    const { error } = await acc.sb.from('ledger_backups').upsert({ user_id: acc.profile.id, data, bytes: raw.length, hash, updated_at: new Date().toISOString() });
+    if(error) throw error;
+    localStorage.setItem(BK_HASH, hash); localStorage.setItem(BK_AT, new Date().toISOString());
+    window.dispatchEvent(new Event('souq-backup'));
+    return 'sent';
+  } finally { BK_RUNNING = false; }
+}
+async function cloudRestore(acc){
+  const { data, error } = await acc.sb.from('ledger_backups').select('data,hash').eq('user_id', acc.profile.id).maybeSingle();
+  if(error) throw error;
+  if(!data) throw new Error('مفيش نسخة على السيرفر');
+  const obj = JSON.parse(await gunzipB64(data.data));
+  restoreBackup({ app:'nawalty', data: obj });
+  localStorage.setItem(BK_OK, acc.profile.id); localStorage.setItem(BK_HASH, await sha256(ledgerSnapshot())); localStorage.setItem(BK_AT, new Date().toISOString());
+}
+const cloudDaysAgo = () => { const t = localStorage.getItem(BK_AT); return t ? (Date.now()-new Date(t).getTime())/864e5 : Infinity; };
+
+// شغال في الخلفية طول ما التطبيق مفتوح: يبعت الصادر، ويرفع نسخة الدفتر لما يتغير (مرة كل ١٠ دقايق على الأكتر)
+function SyncAgent(){
+  const acc = React.useContext(AccountCtx);
+  useEffect(()=>{
+    if(!acc) return;
+    let dirty = true, lastUp = 0, timer = null;
+    const backup = (force)=>{
+      if(!dirty || !navigator.onLine) return;
+      if(!force && Date.now()-lastUp < 10*60*1000) return;
+      lastUp = Date.now();
+      cloudBackup(acc).then(r=>{ if(r==='sent' || r==='same') dirty = false; }).catch(()=>{});
+    };
+    const onChange = ()=>{ dirty = true; clearTimeout(timer); timer = setTimeout(()=>backup(false), 2*60*1000); };
+    const onOnline = ()=>{ flushOutbox(acc.sb); backup(true); };
+    const onOutbox = ()=>{ setTimeout(()=>flushOutbox(acc.sb), 300); };
+    const onHide = ()=>{ if(document.visibilityState==='hidden' && Date.now()-lastUp > 60*1000) backup(true); };
+    window.addEventListener('nawalty-changed', onChange);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('souq-outbox', onOutbox);
+    document.addEventListener('visibilitychange', onHide);
+    const first = setTimeout(()=>{ flushOutbox(acc.sb); backup(true); }, 6000);
+    return ()=>{ clearTimeout(first); clearTimeout(timer); window.removeEventListener('nawalty-changed', onChange); window.removeEventListener('online', onOnline); window.removeEventListener('souq-outbox', onOutbox); document.removeEventListener('visibilitychange', onHide); };
+  }, [acc && acc.profile.id]);
+  return null;
+}
+
+// أول مرة الحساب يفتح على جهاز: لو له دفتر على السيرفر نسأله يرجّعه ولا لأ
+function CloudOffer({ meta, hasLocal, onDone }){
+  const acc = React.useContext(AccountCtx);
+  const [busy,setBusy] = useState(false);
+  const when = new Date(meta.updated_at).toLocaleString('ar-EG-u-nu-latn', { day:'numeric', month:'long', hour:'numeric', minute:'2-digit' });
+  async function restore(){
+    setBusy(true);
+    try{ if(hasLocal) downloadBackup('قبل-الاسترجاع-'+todayStr()); await cloudRestore(acc); notify('رجع دفترك — بيفتح...'); setTimeout(()=>location.reload(), 700); }
+    catch(e){ setBusy(false); notify(souqError(e), {tone:'error'}); }
+  }
+  function keep(){ localStorage.setItem(BK_OK, acc.profile.id); localStorage.removeItem(BK_HASH); onDone(); }
+  return (
+    <AccountShell title="نوالتي" sub="لقينا دفترك على السيرفر">
+      <p className="text-ink/80 leading-relaxed">آخر نسخة اترفعت <b>{when}</b>.</p>
+      <p className="text-sm text-ink/60 mt-1">{hasLocal ? 'وعلى الجهاز ده بيانات تانية. لو رجّعت نسخة السيرفر، اللي على الجهاز هيتنزّل كملف احتياطي الأول.' : 'رجّعها وكمّل من مكان ما وقفت.'}</p>
+      <button onClick={restore} disabled={busy} className="w-full bg-leaf-deep text-cream font-bold py-3 rounded-xl mt-5 disabled:opacity-60">{busy ? 'بيرجّع...' : 'رجّع دفتري'}</button>
+      <button onClick={keep} disabled={busy} className="w-full border border-leaf-line text-ink/70 font-bold py-3 rounded-xl mt-2">{hasLocal ? 'خلّي اللي على الجهاز ده' : 'ابدأ دفتر جديد'}</button>
+    </AccountShell>
+  );
+}
+
 function MarketPage(){
   const acc = React.useContext(AccountCtx);
   const sb = acc.sb;
-  const [me,setMe] = useState(null);
+  const me = acc.profile;
+  const online = useOnline();
+  const outbox = useOutbox();
   const [tab,setTab] = useState('feed');
   const [chatWith,setChatWith] = useState(null);
   const [tick,setTick] = useState({ posts:0, comments:0, msgs:0 });
-  const [unread,setUnread] = useState(0);
+  const [unread,setUnread] = useState(()=>souqCacheGet('unread', 0));
   const [editReq,setEditReq] = useState(0);
-  const uidMe = acc.profile.id;
-  const loadMe = async ()=>{
-    const { data } = await sb.from('profiles').select(PROFILE_COLS+',is_admin').eq('id', uidMe).maybeSingle();
-    setMe(data || { id:uidMe, name:'', kind:'تاجر', phone:'', banned:false, is_admin:false });
-  };
-  useEffect(()=>{ if(sb && uidMe) loadMe(); else setMe(null); }, [sb, uidMe]);
-  // تحديث لحظي: أي بوست أو تعليق أو رسالة جديدة
+  const uidMe = me.id;
+  const loadMe = ()=>acc.reload();
+  // تحديث لحظي خفيف: بوستات جديدة/ممسوحة، تعليقات، ورسايلي أنا بس. اللايكات بتتحدث لما الصفحة تتحمّل
+  // والتحديثات بتتجمّع: مرة كل ٤ ثواني على الأكتر بدل طلب مع كل حركة
   useEffect(()=>{
-    if(!sb || !uidMe) return;
-    const bump = k => ()=>setTick(t=>({ ...t, [k]: t[k]+1 }));
+    if(!sb || !uidMe || !online) return;
+    const timers = {};
+    const bump = k => ()=>{ if(timers[k]) return; timers[k] = setTimeout(()=>{ timers[k] = null; setTick(t=>({ ...t, [k]: t[k]+1 })); }, 4000); };
     const ch = sb.channel('souq-'+uidMe)
-      .on('postgres_changes', { event:'*', schema:'public', table:'posts' }, bump('posts'))
-      .on('postgres_changes', { event:'*', schema:'public', table:'likes' }, bump('posts'))
-      .on('postgres_changes', { event:'*', schema:'public', table:'comments' }, bump('comments'))
-      .on('postgres_changes', { event:'*', schema:'public', table:'messages' }, bump('msgs'))
+      .on('postgres_changes', { event:'INSERT', schema:'public', table:'posts' }, bump('posts'))
+      .on('postgres_changes', { event:'DELETE', schema:'public', table:'posts' }, bump('posts'))
+      .on('postgres_changes', { event:'INSERT', schema:'public', table:'comments' }, bump('comments'))
+      .on('postgres_changes', { event:'INSERT', schema:'public', table:'messages', filter:`recipient=eq.${uidMe}` }, bump('msgs'))
+      .on('postgres_changes', { event:'UPDATE', schema:'public', table:'messages', filter:`sender=eq.${uidMe}` }, bump('msgs'))
       .subscribe();
-    return ()=>{ sb.removeChannel(ch); };
-  }, [sb, uidMe]);
+    return ()=>{ Object.values(timers).forEach(clearTimeout); sb.removeChannel(ch); };
+  }, [sb, uidMe, online]);
+  // النت رجع: نحدّث مرة واحدة
+  useEffect(()=>{ if(online) setTick(t=>({ posts:t.posts+1, comments:t.comments+1, msgs:t.msgs+1 })); }, [online]);
   useEffect(()=>{
-    if(!sb || !uidMe) return;
-    sb.from('messages').select('id', { count:'exact', head:true }).eq('recipient', uidMe).is('read_at', null).then(({count})=>setUnread(count||0));
+    if(!sb || !uidMe || !online) return;
+    sb.from('messages').select('id', { count:'exact', head:true }).eq('recipient', uidMe).is('read_at', null).then(({count, error})=>{ if(!error){ setUnread(count||0); souqCacheSet('unread', count||0); } });
   }, [sb, uidMe, tick.msgs]);
-
-  if(!me) return <LoadingBox text="بيفتح السوق..."/>;
 
   const openChat = p => { setChatWith(p); setTab('inbox'); window.scrollTo(0,0); };
   return (
@@ -4760,9 +4958,15 @@ function MarketPage(){
         </div>
         {!me.banned && !me.name && <div className="bg-gold/15 text-gold-dark rounded-2xl px-4 py-3 text-sm font-bold flex items-center justify-between gap-3"><span>اكتب اسمك عشان التجار يعرفوك</span><button onClick={()=>setEditReq(n=>n+1)} className="bg-white text-gold-dark px-3 py-1.5 rounded-lg text-xs whitespace-nowrap">كمّل بياناتي</button></div>}
         {me.banned && <div className="bg-rust/10 text-rust rounded-2xl px-4 py-3 text-sm font-bold">حسابك موقوف من النشر والرسايل. لو في لبس <a href={ADMIN_WHATSAPP} target="_blank" rel="noopener" className="underline">كلم الإدارة</a>.</div>}
+        {(!online || outbox.length>0) && (
+          <div className="bg-white border border-leaf-line/40 rounded-2xl px-4 py-2.5 text-sm text-ink/70 flex items-center gap-2">
+            <span className={`w-2 h-2 rounded-full shrink-0 ${online?'bg-leaf-bright':'bg-gold'}`}/>
+            <span>{online ? `بيبعت ${outbox.length} حاجة كانت مستنية النت...` : `مفيش نت — بتشوف آخر حاجة اتحملت.${outbox.length ? ` فيه ${outbox.length} حاجة هتتبعت لوحدها لما النت يرجع.` : ' أي حاجة تكتبها هتتبعت لوحدها لما النت يرجع.'}`}</span>
+          </div>
+        )}
         {tab==='feed'
-          ? <MarketFeed sb={sb} me={me} tick={tick.posts} commentsTick={tick.comments} onMessage={openChat}/>
-          : <MarketInbox sb={sb} me={me} tick={tick.msgs} chatWith={chatWith} setChatWith={setChatWith}/>}
+          ? <MarketFeed sb={sb} me={me} tick={tick.posts} commentsTick={tick.comments} onMessage={openChat} outbox={outbox} online={online}/>
+          : <MarketInbox sb={sb} me={me} tick={tick.msgs} chatWith={chatWith} setChatWith={setChatWith} outbox={outbox} online={online}/>}
       </div>
     </div>
   );
@@ -4774,6 +4978,7 @@ function MarketMeMenu({ sb, me, onSaved, editReq }){
   useEffect(()=>{ if(editReq) setEdit({ name: me.name, kind: me.kind, phone: me.phone || '' }); }, [editReq]);
   async function save(){
     if(edit.name.trim().length < 2) return notify('اكتب اسمك', {tone:'error'});
+    if(!navigator.onLine) return notify('تعديل البيانات محتاج نت', {tone:'error'});
     const { error } = await sb.from('profiles').update({ name: edit.name.trim(), kind: edit.kind }).eq('id', me.id);
     if(error) return notify(souqError(error), {tone:'error'});
     setEdit(null); onSaved(); notify('اتحفظ');
@@ -4806,18 +5011,22 @@ function MarketMeMenu({ sb, me, onSaved, editReq }){
   );
 }
 
-function MarketFeed({ sb, me, tick, commentsTick, onMessage }){
-  const [posts,setPosts] = useState(null);
+function MarketFeed({ sb, me, tick, commentsTick, onMessage, outbox, online }){
+  const [posts,setPosts] = useState(()=>souqCacheGet('feed'));
   const [err,setErr] = useState('');
   const [filter,setFilter] = useState('all');
   const [compose,setCompose] = useState(null);
   const load = async ()=>{
+    if(!navigator.onLine){ if(!posts) setPosts([]); return; }
     const { data, error } = await sb.from('posts')
       .select(`id,type,body,image_url,created_at,author,prof:profiles!posts_author_fkey(${PROFILE_COLS}),likes(user_id),comments(count)`)
-      .order('created_at', { ascending:false }).limit(80);
-    if(error) setErr(souqError(error)); else { setErr(''); setPosts(data); }
+      .order('created_at', { ascending:false }).limit(40);
+    if(error){ if(isNetErr(error) && posts) return; setErr(souqError(error)); }
+    else { setErr(''); setPosts(data); souqCacheSet('feed', data); }
   };
   useEffect(()=>{ load(); }, [tick, commentsTick]);
+  useSouqSynced(load);
+  const pending = outbox.filter(x=>x.kind==='post');
   const shown = (posts||[]).filter(p=>filter==='all' || p.type===filter);
   return (
     <div className="space-y-3">
@@ -4841,14 +5050,15 @@ function MarketFeed({ sb, me, tick, commentsTick, onMessage }){
       </div>
       {err && <ErrorBox error={err} onRetry={load}/>}
       {!posts && !err && <LoadingBox text="بيجيب البوستات..."/>}
-      {posts && shown.length===0 && (
+      {pending.map(it=><PendingPost key={it.id} me={me} it={it}/>)}
+      {posts && shown.length===0 && pending.length===0 && (
         <div className="bg-white rounded-3xl border border-leaf-line/30 p-8 text-center text-ink/60">
           <Icon name="market" className="w-10 h-10 mx-auto text-leaf-line"/>
           <p className="mt-2 font-bold">لسه مفيش بوستات هنا</p>
           <p className="text-sm mt-1">ابدأ انت — اكتب عندك إيه أو محتاج إيه.</p>
         </div>
       )}
-      {shown.map(p=><PostCard key={p.id} sb={sb} me={me} post={p} onChanged={load} onMessage={onMessage} commentsTick={commentsTick}/>)}
+      {shown.map(p=><PostCard key={p.id} sb={sb} me={me} post={p} onChanged={load} onMessage={onMessage} commentsTick={commentsTick} outbox={outbox} online={online}/>)}
       {compose && <ComposeSheet sb={sb} me={me} initial={compose} onClose={()=>setCompose(null)} onDone={()=>{ setCompose(null); load(); }}/>}
     </div>
   );
@@ -4869,17 +5079,11 @@ function ComposeSheet({ sb, me, initial, onClose, onDone }){
     if(!body.trim()) return notify('اكتب الكلام الأول', {tone:'error'});
     setBusy(true);
     try{
-      let image_url = null;
-      if(file){
-        const blob = await shrinkImage(file);
-        const path = `${me.id}/${Date.now()}.jpg`;
-        const up = await sb.storage.from('post-images').upload(path, blob, { contentType:'image/jpeg', upsert:false });
-        if(up.error) throw up.error;
-        image_url = sb.storage.from('post-images').getPublicUrl(path).data.publicUrl;
-      }
-      const { error } = await sb.from('posts').insert({ type, body: body.trim(), image_url });
-      if(error) throw error;
-      notify('اتنشر في السوق'); onDone();
+      // البوست بيتحفظ على الجهاز الأول، وبعدين يتبعت (دلوقتي لو فيه نت، أو لما النت يرجع)
+      const id = 'q'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+      if(file) await blobPut(id, await shrinkImage(file));
+      const list = outboxRead(); list.push({ id, at:new Date().toISOString(), kind:'post', uid:me.id, type, body: body.trim(), hasImage: !!file }); outboxWrite(list);
+      notify(navigator.onLine ? 'بينشر في السوق...' : 'اتحفظ — هيتنشر لوحده لما النت يرجع'); onDone();
     }catch(e){ notify(souqError(e), {tone:'error'}); setBusy(false); }
   }
   return (
@@ -4902,12 +5106,13 @@ function ComposeSheet({ sb, me, initial, onClose, onDone }){
   );
 }
 
-function PostCard({ sb, me, post, onChanged, onMessage, commentsTick }){
+function PostCard({ sb, me, post, onChanged, onMessage, commentsTick, outbox, online }){
   const author = post.prof || { id:post.author, name:'', kind:'تاجر', phone:'' };
   const mine = post.author===me.id;
   const likedServer = post.likes.some(l=>l.user_id===me.id);
-  const [like,setLike] = useState({ on: likedServer, n: post.likes.length });
-  useEffect(()=>{ setLike({ on: likedServer, n: post.likes.length }); }, [likedServer, post.likes.length]);
+  const q = outbox.find(x=>(x.kind==='like'||x.kind==='unlike') && x.post_id===post.id);
+  const likeOn = q ? q.kind==='like' : likedServer;
+  const like = { on: likeOn, n: post.likes.length + (likeOn===likedServer ? 0 : likeOn ? 1 : -1) };
   const [showComments,setShowComments] = useState(false);
   const [menu,setMenu] = useState(false);
   const [expanded,setExpanded] = useState(false);
@@ -4915,13 +5120,10 @@ function PostCard({ sb, me, post, onChanged, onMessage, commentsTick }){
   const t = POST_TYPES[post.type] || POST_TYPES.general;
   const long = post.body.length > 280 && !expanded;
 
-  async function toggleLike(){
-    const on = !like.on; setLike({ on, n: like.n + (on?1:-1) });
-    const r = on ? await sb.from('likes').insert({ post_id: post.id }) : await sb.from('likes').delete().eq('post_id', post.id).eq('user_id', me.id);
-    if(r.error && !/duplicate/i.test(r.error.message)){ setLike({ on: !on, n: like.n }); notify(souqError(r.error), {tone:'error'}); }
-  }
+  function toggleLike(){ outboxAdd({ kind: like.on ? 'unlike' : 'like', post_id: post.id, uid: me.id }); }
   async function remove(){
     setMenu(false);
+    if(!navigator.onLine) return notify('المسح محتاج نت', {tone:'error'});
     if(!(await askConfirm(mine ? 'تمسح البوست ده؟' : `تمسح بوست ${author.name}؟`, { danger:true, confirmText:'امسح' }))) return;
     const { error } = await sb.from('posts').delete().eq('id', post.id);
     if(error) return notify(souqError(error), {tone:'error'});
@@ -4930,6 +5132,7 @@ function PostCard({ sb, me, post, onChanged, onMessage, commentsTick }){
   }
   async function ban(value){
     setMenu(false);
+    if(!navigator.onLine) return notify('محتاج نت', {tone:'error'});
     if(value && !(await askConfirm(`توقف ${author.name} عن النشر والرسايل؟`, { danger:true, confirmText:'وقّفه' }))) return;
     const { error } = await sb.rpc('set_banned', { target: author.id, value });
     if(error) return notify(souqError(error), {tone:'error'});
@@ -4961,7 +5164,7 @@ function PostCard({ sb, me, post, onChanged, onMessage, commentsTick }){
         {long ? post.body.slice(0,260)+'… ' : post.body}
         {long && <button onClick={()=>setExpanded(true)} className="text-ink/55 font-bold">شوف أكتر</button>}
       </div>
-      {post.image_url && <a href={post.image_url} target="_blank" rel="noopener"><img src={post.image_url} alt="" loading="lazy" className="w-full max-h-[480px] object-cover bg-cream"/></a>}
+      {post.image_url && <a href={post.image_url} target="_blank" rel="noopener"><img src={post.image_url} alt="" loading="lazy" decoding="async" className="w-full max-h-[480px] object-cover bg-cream"/></a>}
       {(like.n>0 || nComments>0) && (
         <div className="flex items-center justify-between px-4 pt-2.5 text-[13px] text-ink/55">
           <span className="flex items-center gap-1">{like.n>0 && <><span className="w-5 h-5 rounded-full bg-rust text-white inline-flex items-center justify-center"><Icon name="heartFill" className="w-3 h-3"/></span><span className="num">{like.n}</span></>}</span>
@@ -4973,29 +5176,50 @@ function PostCard({ sb, me, post, onChanged, onMessage, commentsTick }){
         <button onClick={()=>setShowComments(s=>!s)} className="flex items-center justify-center gap-1.5 py-2 rounded-xl hover:bg-cream text-sm font-bold text-ink/60"><Icon name="chat" className="w-5 h-5"/>تعليق</button>
         {!mine && <button onClick={()=>onMessage(author)} className="flex items-center justify-center gap-1.5 py-2 rounded-xl hover:bg-cream text-sm font-bold text-leaf-mid"><Icon name="send" className="w-5 h-5"/>راسله</button>}
       </div>
-      {showComments && <PostComments sb={sb} me={me} postId={post.id} tick={commentsTick} onChanged={onChanged}/>}
+      {showComments && <PostComments sb={sb} me={me} postId={post.id} tick={commentsTick} onChanged={onChanged} outbox={outbox}/>}
     </article>
   );
 }
 
-function PostComments({ sb, me, postId, tick, onChanged }){
-  const [items,setItems] = useState(null);
+function PendingPost({ me, it }){
+  const [img,setImg] = useState('');
+  useEffect(()=>{ let u = ''; if(it.hasImage) blobGet(it.id).then(b=>{ if(b){ u = URL.createObjectURL(b); setImg(u); } }).catch(()=>{}); return ()=>{ if(u) URL.revokeObjectURL(u); }; }, [it.id]);
+  const t = POST_TYPES[it.type] || POST_TYPES.general;
+  return (
+    <article className="bg-white rounded-3xl border border-dashed border-leaf-line">
+      <header className="flex items-center gap-3 px-4 pt-4">
+        <PersonAvatar label={me.kind} size={11}/>
+        <div className="flex-1 min-w-0"><div className="font-bold text-ink truncate">{me.name || 'تاجر'}</div><div className="text-xs text-gold-dark font-bold">{navigator.onLine ? 'بينشر...' : 'هيتنشر لما النت يرجع'}</div></div>
+        <span className={`shrink-0 text-xs font-bold rounded-full px-2.5 py-1 ${t.cls}`}>{t.label}</span>
+      </header>
+      <div className="px-4 pt-3 pb-3 text-[15px] leading-relaxed text-ink/80 whitespace-pre-wrap break-words">{it.body}</div>
+      {img && <img src={img} alt="" className="w-full max-h-[360px] object-cover opacity-80"/>}
+      <div className="px-4 py-2 border-t border-leaf-line/20 mx-0"><button onClick={async()=>{ if(await askConfirm('تلغي البوست ده قبل ما يتنشر؟', { danger:true, confirmText:'الغيه' })) outboxCancel(it.id); }} className="text-sm font-bold text-rust py-1">الغي</button></div>
+    </article>
+  );
+}
+
+function PostComments({ sb, me, postId, tick, onChanged, outbox }){
+  const [items,setItems] = useState(()=>(souqCacheGet('comments', {})[postId]) || null);
   const [text,setText] = useState('');
-  const [busy,setBusy] = useState(false);
+  const busy = false;
   const load = async ()=>{
-    const { data } = await sb.from('comments').select(`id,body,created_at,author,prof:profiles!comments_author_fkey(${PROFILE_COLS})`).eq('post_id', postId).order('created_at').limit(200);
-    setItems(data || []);
+    if(!navigator.onLine){ if(!items) setItems([]); return; }
+    const { data, error } = await sb.from('comments').select(`id,body,created_at,author,prof:profiles!comments_author_fkey(${PROFILE_COLS})`).eq('post_id', postId).order('created_at').limit(200);
+    if(error){ if(!items) setItems([]); return; }
+    setItems(data || []); souqCacheMapSet('comments', postId, data || [], 30);
   };
   useEffect(()=>{ load(); }, [postId, tick]);
-  async function send(e){
-    e.preventDefault(); if(!text.trim() || busy) return;
-    setBusy(true);
-    const { error } = await sb.from('comments').insert({ post_id: postId, body: text.trim() });
-    setBusy(false);
-    if(error) return notify(souqError(error), {tone:'error'});
-    setText(''); load(); onChanged();
+  useSouqSynced(load);
+  const pending = outbox.filter(x=>x.kind==='comment' && x.post_id===postId).map(x=>({ id:x.id, body:x.body, created_at:x.at, author:me.id, prof:me, pending:true }));
+  function send(e){
+    e.preventDefault(); if(!text.trim()) return;
+    outboxAdd({ kind:'comment', post_id: postId, body: text.trim() });
+    setText('');
   }
   async function del(c){
+    if(c.pending){ outboxCancel(c.id); return; }
+    if(!navigator.onLine) return notify('المسح محتاج نت', {tone:'error'});
     if(!(await askConfirm('تمسح التعليق ده؟', { danger:true, confirmText:'امسح' }))) return;
     const { error } = await sb.from('comments').delete().eq('id', c.id);
     if(error) return notify(souqError(error), {tone:'error'});
@@ -5004,18 +5228,18 @@ function PostComments({ sb, me, postId, tick, onChanged }){
   return (
     <div className="px-4 pb-4 pt-1 space-y-2.5">
       {!items && <div className="text-sm text-ink/50 py-2">بيحمّل التعليقات...</div>}
-      {items && items.map(c=>{
+      {items && [...items, ...pending].map(c=>{
         const a = c.prof || { name:'', kind:'تاجر' };
         return (
           <div key={c.id} className="flex items-start gap-2">
             <PersonAvatar label={a.kind} size={8}/>
             <div className="min-w-0">
-              <div className="bg-cream/70 rounded-2xl px-3.5 py-2">
+              <div className={`bg-cream/70 rounded-2xl px-3.5 py-2 ${c.pending?'opacity-60':''}`}>
                 <div className="text-[13px] font-bold text-ink">{a.name || 'تاجر'}</div>
                 <div className="text-sm text-ink/85 whitespace-pre-wrap break-words">{c.body}</div>
               </div>
               <div className="flex gap-3 text-[11px] text-ink/45 px-2 mt-0.5">
-                <span>{timeAgo(c.created_at)}</span>
+                <span>{c.pending ? 'مستني النت' : timeAgo(c.created_at)}</span>
                 {(c.author===me.id || me.is_admin) && <button onClick={()=>del(c)} className="font-bold hover:text-rust">امسح</button>}
               </div>
             </div>
@@ -5033,22 +5257,34 @@ function PostComments({ sb, me, postId, tick, onChanged }){
   );
 }
 
-function MarketInbox({ sb, me, tick, chatWith, setChatWith }){
-  const [threads,setThreads] = useState(null);
+function MarketInbox({ sb, me, tick, chatWith, setChatWith, outbox, online }){
+  const [rows,setRows] = useState(()=>souqCacheGet('inbox'));
   const load = async ()=>{
-    const { data } = await sb.from('messages')
+    if(!navigator.onLine){ if(!rows) setRows([]); return; }
+    const { data, error } = await sb.from('messages')
       .select(`id,sender,recipient,body,read_at,created_at,s:profiles!messages_sender_fkey(${PROFILE_COLS}),r:profiles!messages_recipient_fkey(${PROFILE_COLS})`)
-      .or(`sender.eq.${me.id},recipient.eq.${me.id}`).order('created_at', { ascending:false }).limit(500);
+      .or(`sender.eq.${me.id},recipient.eq.${me.id}`).order('created_at', { ascending:false }).limit(200);
+    if(error){ if(!rows) setRows([]); return; }
+    setRows(data||[]); souqCacheSet('inbox', data||[]);
+  };
+  useEffect(()=>{ load(); }, [tick]);
+  useSouqSynced(load);
+  let threads = null;
+  if(rows){
     const map = new Map();
-    (data||[]).forEach(m=>{
+    // الرسايل اللي لسه ماتبعتتش تظهر فوق
+    outbox.filter(x=>x.kind==='msg').slice().reverse().forEach(x=>{
+      if(!x.other || map.has(x.other.id)) return;
+      map.set(x.other.id, { other:x.other, last:{ sender:me.id, body:x.body, created_at:x.at }, unread:0, pending:true });
+    });
+    rows.forEach(m=>{
       const other = m.sender===me.id ? m.r : m.s; if(!other) return;
       const t = map.get(other.id) || { other, last:m, unread:0 };
       if(m.recipient===me.id && !m.read_at) t.unread++;
       map.set(other.id, t);
     });
-    setThreads([...map.values()]);
-  };
-  useEffect(()=>{ load(); }, [tick]);
+    threads = [...map.values()];
+  }
   const list = (
     <div className={`bg-white rounded-3xl border border-leaf-line/30 overflow-hidden ${chatWith?'hidden md:block':''}`}>
       {!threads && <LoadingBox text="بيجيب الرسايل..."/>}
@@ -5063,7 +5299,7 @@ function MarketInbox({ sb, me, tick, chatWith, setChatWith }){
         <button key={t.other.id} onClick={()=>setChatWith(t.other)} className={`w-full flex items-center gap-3 px-4 py-3 text-right border-b border-leaf-line/15 last:border-0 hover:bg-cream/50 ${chatWith && chatWith.id===t.other.id?'bg-leaf-pale/50':''}`}>
           <PersonAvatar label={t.other.kind} size={11}/>
           <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between gap-2"><span className={`truncate ${t.unread?'font-bold text-ink':'font-bold text-ink/80'}`}>{t.other.name || 'تاجر'}</span><span className="text-[11px] text-ink/45 shrink-0">{timeAgo(t.last.created_at)}</span></div>
+            <div className="flex items-center justify-between gap-2"><span className={`truncate ${t.unread?'font-bold text-ink':'font-bold text-ink/80'}`}>{t.other.name || 'تاجر'}</span><span className="text-[11px] text-ink/45 shrink-0">{t.pending ? 'مستني النت' : timeAgo(t.last.created_at)}</span></div>
             <div className="flex items-center justify-between gap-2"><span className={`text-sm truncate ${t.unread?'text-ink font-bold':'text-ink/55'}`}>{t.last.sender===me.id ? 'انت: ' : ''}{t.last.body}</span>{t.unread>0 && <span className="num min-w-[20px] h-5 px-1 rounded-full bg-rust text-white text-[11px] flex items-center justify-center shrink-0">{t.unread}</span>}</div>
           </div>
         </button>
@@ -5074,39 +5310,38 @@ function MarketInbox({ sb, me, tick, chatWith, setChatWith }){
     <div className="md:grid md:grid-cols-[260px_1fr] md:gap-3 md:items-start">
       {list}
       {chatWith
-        ? <ChatThread key={chatWith.id} sb={sb} me={me} other={chatWith} tick={tick} onBack={()=>{ setChatWith(null); load(); }} onRead={load}/>
+        ? <ChatThread key={chatWith.id} sb={sb} me={me} other={chatWith} tick={tick} outbox={outbox} onBack={()=>{ setChatWith(null); load(); }} onRead={load}/>
         : <div className="hidden md:flex bg-white rounded-3xl border border-leaf-line/30 h-[420px] items-center justify-center text-ink/45 text-sm">اختار محادثة</div>}
     </div>
   );
 }
 
-function ChatThread({ sb, me, other, tick, onBack, onRead }){
-  const [msgs,setMsgs] = useState(null);
+function ChatThread({ sb, me, other, tick, outbox, onBack, onRead }){
+  const [list,setList] = useState(()=>(souqCacheGet('threads', {})[other.id]) || null);
   const [text,setText] = useState('');
-  const [busy,setBusy] = useState(false);
+  const busy = false;
   const endRef = React.useRef(null);
   const load = async ()=>{
-    const { data } = await sb.from('messages').select('id,sender,recipient,body,read_at,created_at')
+    if(!navigator.onLine){ if(!list) setList([]); return; }
+    const { data, error } = await sb.from('messages').select('id,sender,recipient,body,read_at,created_at')
       .or(`and(sender.eq.${me.id},recipient.eq.${other.id}),and(sender.eq.${other.id},recipient.eq.${me.id})`)
-      .order('created_at', { ascending:false }).limit(300);
-    const list = (data||[]).reverse(); setMsgs(list);
-    if(list.some(m=>m.recipient===me.id && !m.read_at)){
+      .order('created_at', { ascending:false }).limit(150);
+    if(error){ if(!list) setList([]); return; }
+    const l = (data||[]).reverse(); setList(l); souqCacheMapSet('threads', other.id, l.slice(-80), 20);
+    if(l.some(m=>m.recipient===me.id && !m.read_at)){
       await sb.from('messages').update({ read_at: new Date().toISOString() }).eq('recipient', me.id).eq('sender', other.id).is('read_at', null);
       onRead();
     }
   };
   useEffect(()=>{ load(); }, [other.id, tick]);
+  useSouqSynced(load);
+  const msgs = list && [...list, ...outbox.filter(x=>x.kind==='msg' && x.recipient===other.id).map(x=>({ id:x.id, sender:me.id, recipient:other.id, body:x.body, created_at:x.at, pending:true }))];
   useEffect(()=>{ if(endRef.current) endRef.current.scrollIntoView({ block:'end' }); }, [msgs && msgs.length]);
   useEffect(()=>{ document.body.style.overflow = window.innerWidth < 768 ? 'hidden' : ''; return ()=>{ document.body.style.overflow = ''; }; }, []);
   async function send(e){
-    e.preventDefault(); const body = text.trim(); if(!body || busy) return;
-    setBusy(true); setText('');
-    const tmp = { id:'tmp'+Date.now(), sender:me.id, recipient:other.id, body, created_at:new Date().toISOString(), pending:true };
-    setMsgs(m=>[...(m||[]), tmp]);
-    const { error } = await sb.from('messages').insert({ recipient: other.id, body });
-    setBusy(false);
-    if(error){ setMsgs(m=>(m||[]).filter(x=>x.id!==tmp.id)); setText(body); return notify(souqError(error), {tone:'error'}); }
-    load();
+    e.preventDefault(); const body = text.trim(); if(!body) return;
+    setText('');
+    outboxAdd({ kind:'msg', recipient: other.id, body, other: { id:other.id, name:other.name, kind:other.kind, phone:other.phone } });
   }
   return (
     <div className="fixed inset-0 z-[55] bg-cream flex flex-col md:static md:z-auto md:bg-white md:rounded-3xl md:border md:border-leaf-line/30 md:h-[560px] md:overflow-hidden">
@@ -5127,7 +5362,7 @@ function ChatThread({ sb, me, other, tick, onBack, onRead }){
             <React.Fragment key={m.id}>
               {gap && <div className="text-center text-[11px] text-ink/40 py-1.5">{new Date(m.created_at).toLocaleString('ar-EG-u-nu-latn',{weekday:'short', hour:'numeric', minute:'2-digit'})}</div>}
               <div className={`flex ${mine?'justify-end':'justify-start'}`}>
-                <div className={`max-w-[78%] px-3.5 py-2 rounded-3xl text-[15px] leading-relaxed whitespace-pre-wrap break-words ${mine?'bg-leaf-deep text-cream rounded-bl-md':'bg-white text-ink border border-leaf-line/30 rounded-br-md'} ${m.pending?'opacity-60':''}`}>{m.body}</div>
+                <div className={`max-w-[78%] px-3.5 py-2 rounded-3xl text-[15px] leading-relaxed whitespace-pre-wrap break-words ${mine?'bg-leaf-deep text-cream rounded-bl-md':'bg-white text-ink border border-leaf-line/30 rounded-br-md'} ${m.pending?'opacity-70':''}`}>{m.body}{m.pending && <span className="block text-[10px] opacity-80 mt-0.5">{navigator.onLine ? 'بيتبعت...' : 'هتتبعت لما النت يرجع'}</span>}</div>
               </div>
             </React.Fragment>
           );
@@ -5161,8 +5396,11 @@ function AccountGate({ children }){
   useEffect(boot, []);
   useEffect(()=>{
     if(!sb) return;
-    sb.auth.getSession().then(({ data })=>setSession(data.session));
-    sb.rpc('admin_exists').then(({ data, error })=>{ if(!error) setAdminExists(!!data); });
+    sb.auth.getSession().then(({ data })=>{
+      setSession(data.session);
+      // السؤال ده محتاجينه بس في شاشة الدخول
+      if(!data.session) sb.rpc('admin_exists').then(({ data, error })=>{ if(!error) setAdminExists(!!data); });
+    });
     const { data } = sb.auth.onAuthStateChange((ev, s)=>{ if(ev==='SIGNED_OUT' || ev==='SIGNED_IN') setSession(s); });
     return ()=>data.subscription.unsubscribe();
   }, [sb]);
@@ -5170,6 +5408,10 @@ function AccountGate({ children }){
   useEffect(()=>{ if(sb && session && session.user && session.user.is_anonymous){ localStorage.removeItem(PROFILE_CACHE); sb.auth.signOut({ scope:'local' }).then(()=>setSession(null)); } }, [sb, session]);
   const uid = session && session.user && !session.user.is_anonymous && session.user.id;
   const loadProfile = async ()=>{
+    if(!navigator.onLine){
+      let cached = null; try{ cached = JSON.parse(localStorage.getItem(PROFILE_CACHE)||'null'); }catch(e){}
+      if(cached && cached.id===uid){ setProfile(cached); return; }
+    }
     const { data, error } = await sb.from('profiles').select('id,name,kind,phone,banned,is_admin,active').eq('id', uid).maybeSingle();
     if(error){
       // من غير نت: نكمل بآخر بيانات اتأكدنا منها على الجهاز ده
@@ -5181,15 +5423,25 @@ function AccountGate({ children }){
     if(data) localStorage.setItem(PROFILE_CACHE, JSON.stringify(data)); else localStorage.removeItem(PROFILE_CACHE);
     setProfile(data || null);
   };
-  useEffect(()=>{ if(sb && uid){ setProfile(undefined); loadProfile(); } else if(session===null){ setProfile(undefined); } }, [sb, uid]);
-  const signOut = async ()=>{ localStorage.removeItem(PROFILE_CACHE); await sb.auth.signOut({ scope:'local' }); setSession(null); };
+  // نفتح فورًا بآخر بيانات متخزنة، ونتأكد من السيرفر في الخلفية (لو الحساب اتوقف هيتقفل)
+  useEffect(()=>{
+    if(sb && uid){
+      let cached = null; try{ cached = JSON.parse(localStorage.getItem(PROFILE_CACHE)||'null'); }catch(e){}
+      setProfile(cached && cached.id===uid ? cached : undefined); loadProfile();
+    } else if(session===null){ setProfile(undefined); }
+  }, [sb, uid]);
+  useEffect(()=>{ const f = ()=>{ if(sb && uid) loadProfile(); }; window.addEventListener('online', f); return ()=>window.removeEventListener('online', f); }, [sb, uid]);
+  const signOut = async ()=>{
+    localStorage.removeItem(PROFILE_CACHE); localStorage.removeItem(OUTBOX_KEY);
+    Object.keys(localStorage).filter(k=>k.startsWith('souq_c_')).forEach(k=>localStorage.removeItem(k));
+    await sb.auth.signOut({ scope:'local' }); setSession(null); };
 
   if(err && !profile) return <div className="min-h-screen flex items-center justify-center bg-cream"><ErrorBox error={err} onRetry={()=>{ setErr(''); if(sb && uid) loadProfile(); else boot(); }}/></div>;
   if(!sb || session===undefined) return <LoadingBox text="لحظة..."/>;
   if(!session) return adminExists ? <AccountLogin sb={sb}/> : <AccountSetup sb={sb} onDone={()=>{ setAdminExists(true); }}/>;
   if(!uid || profile===undefined) return <LoadingBox text="لحظة..."/>;
   if(!profile || !profile.active) return <AccountBlocked name={profile && profile.name} onSignOut={signOut}/>;
-  return <AccountCtx.Provider value={{ sb, profile, signOut, reload: loadProfile }}>{children}</AccountCtx.Provider>;
+  return <AccountCtx.Provider value={{ sb, profile, signOut, reload: loadProfile }}><SyncAgent/>{children}</AccountCtx.Provider>;
 }
 
 function AccountShell({ title, sub, children }){
@@ -5291,7 +5543,7 @@ function AccountBlocked({ name, onSignOut }){
 // أرقام إجمالية بس (من غير أسماء ولا عمليات): بتتبعت مرة كل نص ساعة لما البرنامج يتفتح
 const STATS_SENT_KEY = 'souq_stats_sent';
 async function syncStats(acc, db, user){
-  if(!acc || isDemo()) return;
+  if(!acc || isDemo() || !navigator.onLine) return;
   const last = +localStorage.getItem(STATS_SENT_KEY) || 0;
   if(Date.now() - last < 30*60*1000) return;
   const data = await loadAllData();
@@ -5314,8 +5566,10 @@ async function syncStats(acc, db, user){
     costs: Object.fromEntries(a.costParts.map(x=>[x.key, r(x.value)])),
     weekly: a.series.slice(-16).map(w=>({ w: w.weekStart, sales: r(w.sales), costs: r(w.costs), profit: r(w.profit) })),
   };
+  const sig = JSON.stringify(stats);
+  if(sig === localStorage.getItem('souq_stats_sig')){ localStorage.setItem(STATS_SENT_KEY, String(Date.now())); return; } // نفس الأرقام: مفيش داعي نبعت
   const { error } = await acc.sb.from('trader_stats').upsert({ user_id: acc.profile.id, stats, updated_at: new Date().toISOString() });
-  if(!error) localStorage.setItem(STATS_SENT_KEY, String(Date.now()));
+  if(!error){ localStorage.setItem(STATS_SENT_KEY, String(Date.now())); try{ localStorage.setItem('souq_stats_sig', sig); }catch(e){} }
 }
 
 function App(){
@@ -5328,6 +5582,22 @@ function App(){
   const [locked,setLocked] = useState(()=>!!localStorage.getItem('nawalty_pin'));
   const [pricesReady,setPricesReady] = useState(false);
   const [pricesError,setPricesError] = useState('');
+  // أول فتح للحساب على الجهاز ده: نشوف له دفتر على السيرفر ولا لأ
+  const needCloudCheck = !!acc && LOCAL_MODE && !isDemo() && localStorage.getItem(BK_OK)!==acc.profile.id;
+  const [cloud,setCloud] = useState(needCloudCheck ? 'checking' : null);
+  useEffect(()=>{
+    if(!needCloudCheck) return;
+    (async ()=>{
+      const local = !!localStorage.getItem('nawalty_db_user') && hasAnyData();
+      try{
+        const { data, error } = await acc.sb.from('ledger_backups').select('updated_at,bytes').eq('user_id', acc.profile.id).maybeSingle();
+        if(error) throw error;
+        if(data) return setCloud({ meta:data, hasLocal: local });
+        localStorage.setItem(BK_OK, acc.profile.id); // مفيش نسخة: الجهاز ده هو الأساس
+      }catch(e){ /* من غير نت: نسأل المرة الجاية، ومش هنرفع حاجة لحد ما نتأكد */ }
+      setCloud(null);
+    })();
+  }, []);
 
   useEffect(()=>{
     (async ()=>{
@@ -5353,7 +5623,8 @@ function App(){
   }, [locked]);
 
   const shell = c => <>{c}<Toaster/><ConfirmHost/></>;
-  if(checking) return shell(<LoadingBox text="لحظة..."/>);
+  if(checking || cloud==='checking') return shell(<LoadingBox text="لحظة..."/>);
+  if(cloud && cloud.meta) return shell(<CloudOffer meta={cloud.meta} hasLocal={cloud.hasLocal} onDone={()=>setCloud(null)}/>);
   if(locked && localStorage.getItem('nawalty_pin')) return shell(<LockScreen name={user && user.name} onUnlock={()=>setLocked(false)}/>);
   if(!LOCAL_MODE && !user) return shell(<Login onLogin={setUser}/>);
   if(LOCAL_MODE && (!user || !user.name)) return shell(<Onboarding onDone={setUser}/>);

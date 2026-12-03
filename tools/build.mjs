@@ -59,11 +59,11 @@ head = head
   .replace(/<link href="https:\/\/fonts\.googleapis[^>]*>\s*/g, '')
   .replace(/<script src="https:\/\/cdn\.tailwindcss\.com"><\/script>\s*/, '')
   .replace(/<script>\s*tailwind\.config[\s\S]*?<\/script>\s*/, '')
-  .replace('</head>', `<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="icon.svg" type="image/svg+xml">\n<style>${fonts}${twCss}</style>\n</head>`);
+  .replace('</head>', `<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="icon.svg" type="image/svg+xml">\n<link rel="apple-touch-icon" href="apple-touch-icon.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="نوالتي">\n<meta name="apple-mobile-web-app-status-bar-style" content="default">\n<style>${fonts}${twCss}</style>\n</head>`);
 const sw = `<script>if('serviceWorker' in navigator && location.protocol.startsWith('http')){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>`;
 const html = `${head}<body class="bg-cream text-ink">\n<div id="root"></div>\n${libs.map(l => `<script>${l}</script>`).join('\n')}\n<script>${appJs.replace(/<\/script/gi, '<\\/script')}</script>\n${sw}\n</body>\n</html>\n`;
 
 fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, 'index.html'), html);
-for (const f of ['manifest.webmanifest', 'sw.js', 'icon.svg']) fs.copyFileSync(path.join(root, 'public', f), path.join(outDir, f));
+for (const f of ['manifest.webmanifest', 'sw.js', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png']) fs.copyFileSync(path.join(root, 'public', f), path.join(outDir, f));
 console.log(`dist/index.html  ${(html.length / 1024).toFixed(0)} KB`);
