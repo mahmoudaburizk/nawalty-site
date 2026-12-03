@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>خيرات | دفتر حسابات نوالة الخرشوف</title>
-<meta name="description" content="خيرات: دفتر حسابات لتجارة وتصنيع الخرشوف. الجلابة والمبيعات والأنفار والنوالات وملخص الأسبوع وكشوف PDF، وسوق للتجار، وشغال من غير نت.">
-<meta property="og:title" content="خيرات — حسابات نوالتك كلها في دفتر واحد">
+<meta name="description" content="زمن الورقة والقلم خلص. خيرات: إنت تسجّل والبرنامج يحسب، وسوق مقفول لتجار الخرشوف المشتركين. الجلابة والمبيعات والأنفار والنوالات وملخص الأسبوع وكشوف PDF، وسوق للتجار، وشغال من غير نت.">
+<meta property="og:title" content="خيرات — زمن الورقة والقلم خلص: إنت سجّل، والبرنامج يحسب">
 <meta property="og:description" content="سجّل التوريد والبيع، والبرنامج يحسب الباقي، وابعت الكشف واتساب.">
 <meta property="og:image" content="shot-home.webp">
 <meta name="theme-color" content="#19432B">
@@ -199,6 +199,46 @@
     .pnav{justify-content:space-between}
     .trybox{flex-direction:column;align-items:stretch;padding:24px 20px}
   }
+  /* why */
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .side{border-radius:24px;padding:28px}
+  .side h3{font-size:21px;margin-bottom:14px}
+  .side ul{list-style:none;display:grid;gap:12px}
+  .side li{display:flex;gap:10px;align-items:flex-start;font-size:16px}
+  .side li:before{flex-shrink:0;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;margin-top:2px}
+  .side.old{background:#fff;border:1px solid rgba(192,213,189,.6);color:var(--muted)}
+  .side.old h3{color:#8A3B2E}
+  .side.old li:before{content:"✕";background:#F6E3DF;color:#8A3B2E}
+  .side.new{background:var(--deep);color:var(--cream)}
+  .side.new h3{color:#fff}
+  .side.new li:before{content:"✓";background:rgba(234,211,160,.18);color:var(--gold-light)}
+  /* community */
+  .comm{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:center;background:#fff;border:1px solid rgba(192,213,189,.6);border-radius:28px;padding:34px}
+  .comm small{color:var(--gold);font-weight:700;font-size:14px}
+  .comm h2{margin:4px 0 10px}
+  .comm .ctext p{color:var(--muted)}
+  .cpoints{display:grid;gap:12px}
+  .cpoints div{background:var(--paper);border-radius:18px;padding:14px 16px}
+  .cpoints b{display:block;color:var(--deep)}
+  .cpoints span{color:var(--muted);font-size:15px}
+  /* pricing */
+  .plans{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:820px;margin:0 auto}
+  .plan{position:relative;background:#fff;border:1.5px solid rgba(192,213,189,.8);border-radius:26px;padding:30px 26px;display:flex;flex-direction:column}
+  .plan.best{border-color:var(--gold);box-shadow:0 22px 44px -24px rgba(165,123,54,.55)}
+  .plan .tag{position:absolute;top:-13px;right:24px;background:var(--gold);color:#fff;font-weight:700;font-size:13px;border-radius:99px;padding:3px 14px}
+  .plan h3{font-size:20px;color:var(--deep)}
+  .price{margin-top:6px;color:var(--ink);font-weight:700}
+  .price b{font-size:44px;line-height:1.2;color:var(--deep)}
+  .price span{color:var(--muted);font-weight:500;font-size:15px}
+  .pnote{color:var(--muted);font-size:15px;margin:2px 0 16px}
+  .plan ul{list-style:none;display:grid;gap:9px;margin-bottom:22px;flex:1}
+  .plan li{display:flex;gap:8px;font-size:15px}
+  .plan li:before{content:"✓";color:var(--bright);font-weight:700}
+  .plan .btn{width:100%}
+  @media (max-width:900px){
+    .vs,.comm,.plans{grid-template-columns:1fr}
+    .comm{padding:24px 20px}
+  }
 </style>
 </head>
 <body>
@@ -208,9 +248,9 @@
     <a href="#" class="logo"><img src="icon.svg" alt=""><span class="brand">خيرات</span></a>
     <div class="links">
       <a href="#features">المميزات</a>
+      <a href="#community">السوق</a>
       <a href="#guide">طريقة الاستخدام</a>
-      <a href="#more">الجديد</a>
-      <a href="#how">بيشتغل إزاي</a>
+      <a href="#pricing">الأسعار</a>
       <a href="../?try" class="btn btn-ghost">جرّب</a>
       <a href="../" class="btn btn-main">افتح البرنامج</a>
     </div>
@@ -220,9 +260,9 @@
 <header class="hero">
   <div class="wrap">
     <div class="text">
-      <span class="pill"><i></i>دفتر حسابات نوالة الخرشوف</span>
-      <h1>حسابات نوالتك كلها<br>في <em>دفتر واحد</em></h1>
-      <p class="lead">من توريد الجلابة لحد بيع المصنع: سجّل العملية، والبرنامج يحسب الباقي لوحده، وابعت الكشف واتساب في ثانية.</p>
+      <span class="pill"><i></i>زمن الورقة والقلم خلص</span>
+      <h1>إنت سجّل،<br>و<em>خيرات</em> يحسب</h1>
+      <p class="lead">تجار الخرشوف بيفضلوا يحسبوا طول الموسم، ولشهور بعد ما يخلص. مع خيرات بتدخل الأرقام بس، والحساب بيبقى جاهز في ساعتها: مين ليك، ومين عليك، وكسبت كام.</p>
       <div class="cta">
         <a href="../" class="btn btn-main">افتح البرنامج
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></a>
@@ -241,6 +281,36 @@
     </div>
   </div>
 </header>
+
+<section id="why">
+  <div class="wrap">
+    <div class="head reveal">
+      <small>اشتري دماغك</small>
+      <h2>الموسم يخلص، والحساب يخلص معاه</h2>
+      <p>الورقة والقلم بيخلّوك تحسب نفس الحساب كذا مرة. خيرات بيحسبه مرة واحدة، وصح.</p>
+    </div>
+    <div class="vs">
+      <div class="side old reveal">
+        <h3>بالورقة والقلم</h3>
+        <ul>
+          <li>تقعد بالليل تجمع كراسات الجلابة والمصانع والأنفار.</li>
+          <li>الموسم يخلص، وتفضل شهور تحسب وتراجع.</li>
+          <li>خلاف على رقم؟ تقعد تقلّب في الورق.</li>
+          <li>الكراسة لو ضاعت أو اتبلّت، ضاع الحساب.</li>
+        </ul>
+      </div>
+      <div class="side new reveal">
+        <h3>مع خيرات</h3>
+        <ul>
+          <li>تسجّل العملية في ثانية، والحساب يتعمل لوحده.</li>
+          <li>آخر الموسم الحساب جاهز: تقفل وتبدأ موسم جديد.</li>
+          <li>كشف PDF واضح يتبعت واتساب، ويقفل أي خلاف.</li>
+          <li>دفترك محفوظ على السيرفر، ولو الموبايل ضاع يرجعلك.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
 
 <section id="features">
   <div class="wrap">
@@ -264,6 +334,23 @@
         <h3>كشف حساب PDF</h3><p>كشف مرتب باسم نوالتك، تنزّله أو تبعته واتساب لأي تاجر أو جلاب.</p></div>
     </div>
     <p class="more reveal">وكمان: المصاريف والعربيات، والعدة، والتسعير، والمديونات، وكشوف PDF باسم نوالتك.</p>
+  </div>
+</section>
+
+<section id="community" style="padding-top:20px">
+  <div class="wrap">
+    <div class="comm reveal">
+      <div class="ctext">
+        <small>مجتمع تجار الخرشوف</small>
+        <h2>سوق مقفول على المشتركين بس</h2>
+        <p>جوه خيرات سوق لتجار الخرشوف: بيع واشتري، وكلّم التجار مباشرة. ومحدش بيدخل غير المشتركين في البرنامج، يعني كل اللي جوه تجار شغالين في نفس الشغلانة.</p>
+      </div>
+      <div class="cpoints">
+        <div><b>«عندي خرشوف» و«مطلوب خرشوف»</b><span>انشر اللي عندك أو اللي محتاجه، والتجار يشوفوه على طول ويوصلهم إشعار.</span></div>
+        <div><b>كلّم التاجر على الخاص</b><span>رسايل جوه البرنامج، من غير ما تدوّر على أرقام.</span></div>
+        <div><b>مفيش حد غريب</b><span>كل حساب بنعمله بنفسنا للتاجر المشترك، فالسوق نضيف ومحترم.</span></div>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -424,6 +511,34 @@
   </div>
 </section>
 
+<section id="pricing">
+  <div class="wrap">
+    <div class="head reveal">
+      <small>الأسعار</small>
+      <h2>باقتين وبس</h2>
+      <p>نفس المميزات في الباقتين. الفرق في المدة بس.</p>
+    </div>
+    <div class="plans">
+      <div class="plan reveal">
+        <h3>باقة الشهر</h3>
+        <div class="price"><b>2,000</b> جنيه <span>/ شهر</span></div>
+        <p class="pnote">لو عايز تبدأ بشهر وتشوف بنفسك.</p>
+        <ul><li>الدفتر كامل بكل الأقسام</li><li>سوق تجار الخرشوف</li><li>كشوف PDF وواتساب</li><li>شغال من غير نت، وعلى أكتر من موبايل</li><li>نسخة محفوظة على السيرفر</li><li>دعم على واتساب</li></ul>
+        <a href="https://wa.me/201043714481?text=%D8%A7%D9%84%D8%B3%D9%84%D8%A7%D9%85%20%D8%B9%D9%84%D9%8A%D9%83%D9%85%D8%8C%20%D8%B9%D8%A7%D9%8A%D8%B2%20%D8%A3%D8%B4%D8%AA%D8%B1%D9%83%20%D9%81%D9%8A%20%D8%A8%D8%A7%D9%82%D8%A9%20%D8%A7%D9%84%D8%B4%D9%87%D8%B1%20%D9%81%D9%8A%20%D8%AE%D9%8A%D8%B1%D8%A7%D8%AA" target="_blank" rel="noopener" class="btn btn-ghost">اشترك في باقة الشهر</a>
+      </div>
+      <div class="plan best reveal">
+        <span class="tag">الأوفر</span>
+        <h3>باقة الموسم</h3>
+        <div class="price"><b>5,000</b> جنيه <span>/ الموسم كامل</span></div>
+        <p class="pnote">الموسم كله بأقل من تمن ٣ شهور.</p>
+        <ul><li>الدفتر كامل بكل الأقسام</li><li>سوق تجار الخرشوف</li><li>كشوف PDF وواتساب</li><li>شغال من غير نت، وعلى أكتر من موبايل</li><li>نسخة محفوظة على السيرفر</li><li>دعم على واتساب</li></ul>
+        <a href="https://wa.me/201043714481?text=%D8%A7%D9%84%D8%B3%D9%84%D8%A7%D9%85%20%D8%B9%D9%84%D9%8A%D9%83%D9%85%D8%8C%20%D8%B9%D8%A7%D9%8A%D8%B2%20%D8%A3%D8%B4%D8%AA%D8%B1%D9%83%20%D9%81%D9%8A%20%D8%A8%D8%A7%D9%82%D8%A9%20%D8%A7%D9%84%D9%85%D9%88%D8%B3%D9%85%20%D9%81%D9%8A%20%D8%AE%D9%8A%D8%B1%D8%A7%D8%AA" target="_blank" rel="noopener" class="btn btn-main">اشترك في باقة الموسم</a>
+      </div>
+    </div>
+    <p class="more reveal">مش متأكد؟ <a href="../?try" style="color:var(--deep);font-weight:700;text-decoration:underline">جرّب البرنامج ببلاش الأول</a></p>
+  </div>
+</section>
+
 <section class="verse">
   <div class="wrap reveal">
     <div class="rule">✦ ✦ ✦</div>
@@ -453,8 +568,8 @@
 <div class="final">
   <div class="wrap">
     <div class="band reveal">
-      <h2>ابدأ دفترك النهارده</h2>
-      <p>كلّمنا على واتساب نعملك حساب، وافتح خيرات على موبايلك وثبّته.</p>
+      <h2>زمن الورقة والقلم خلص</h2>
+      <p>اشترك في خيرات، وسيب الحساب عليه. كلّمنا على واتساب ونعملك حسابك.</p>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
         <a href="../" class="btn btn-gold">افتح خيرات</a>
         <a href="../?try" class="btn btn-ghost" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)">جرّب الأول</a>
