@@ -26,3 +26,6 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function public.backup_times() from public, anon;
 grant execute on function public.backup_times() to authenticated;
+
+-- الموبايل اللي رفع آخر نسخة (رقم عشوائي|نوع الجهاز): عشان موبايل تاني مايمسحش شغله
+alter table public.ledger_backups add column if not exists device text not null default '';

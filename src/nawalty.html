@@ -4507,6 +4507,8 @@ function CloudBackupCard({ card }){
   const online = useOnline();
   const [at,setAt] = useState(()=>localStorage.getItem(BK_AT));
   const [busy,setBusy] = useState(false);
+  const [kept,setKept] = useState(null);
+  useEffect(()=>{ isPersisted().then(setKept); }, []);
   useEffect(()=>{ const f = ()=>setAt(localStorage.getItem(BK_AT)); window.addEventListener('souq-backup', f); return ()=>window.removeEventListener('souq-backup', f); }, []);
   if(!acc) return null;
   const ready = cloudBackupReady(acc);
@@ -4521,6 +4523,9 @@ function CloudBackupCard({ card }){
       <h3 className="font-bold text-leaf-deep mb-1">نسخة على السيرفر</h3>
       <p className="text-sm text-ink/75 mb-3">الدفتر شغال على الموبايل حتى من غير نت. ولما النت يبقى موجود، نسخة مضغوطة منه بتترفع لوحدها على حسابك. لو غيّرت الموبايل، ادخل بنفس الرقم وهيرجعلك.</p>
       <p className="text-xs text-ink/65 mb-3">{!ready ? 'هتبدأ تترفع أول ما النت يبقى موجود.' : at ? `آخر رفع: ${new Date(at).toLocaleString('ar-EG-u-nu-latn', { day:'numeric', month:'long', hour:'numeric', minute:'2-digit' })}` : 'لسه ما اترفعتش.'}</p>
+      {kept===false && <p className="text-xs text-gold-dark font-bold mb-3">المتصفح ممكن يمسح بيانات الدفتر لو المساحة قلت. ثبّت التطبيق على الموبايل عشان يحافظ عليها.</p>}
+      {kept===true && <p className="text-xs text-leaf-mid font-bold mb-3">المتصفح مش هيمسح بيانات الدفتر من الموبايل ده.</p>}
+      <p className="text-xs text-ink/60 mb-3">استخدم موبايل واحد بس للدفتر. لو فتحت حسابك على موبايل تاني، هننبهك قبل ما نسخة تمسح التانية.</p>
       <button onClick={now} disabled={busy || !online || !ready} className="border border-leaf-line text-leaf-deep rounded-xl px-5 py-2.5 text-sm font-bold disabled:opacity-50">{busy ? 'بيرفع...' : online ? 'ارفع دلوقتي' : 'مفيش نت'}</button>
     </div>
   );
@@ -4885,7 +4890,23 @@ async function flushOutbox(sb){
 }
 
 /* ---------- نسخة الدفتر على السيرفر: صف واحد مضغوط لكل تاجر ---------- */
-const BK_HASH = 'souq_bk_hash', BK_AT = 'souq_bk_at', BK_OK = 'souq_bk_ok';
+const BK_HASH = 'souq_bk_hash', BK_AT = 'souq_bk_at', BK_OK = 'souq_bk_ok', BK_BASE = 'souq_bk_base';
+// كل موبايل له رقم ثابت، عشان نعرف لو نفس الحساب بيرفع من موبايل تاني
+function deviceId(){
+  let id = localStorage.getItem('souq_device');
+  if(!id){ id = Math.random().toString(36).slice(2,10); localStorage.setItem('souq_device', id); }
+  const kind = /Android/i.test(navigator.userAgent) ? 'أندرويد' : isIOS() ? 'آيفون' : 'كمبيوتر';
+  return id + '|' + kind;
+}
+const sameDevice = d => (d||'').split('|')[0] === deviceId().split('|')[0];
+// النسخة اللي على السيرفر اترفعت من موبايل تاني بعد آخر مرة الموبايل ده اتزامن؟
+function isForeign(row){
+  if(!row || !row.device) return false; // نسخ قديمة قبل الميزة دي
+  if(sameDevice(row.device)) return false;
+  return +new Date(row.updated_at) !== +new Date(localStorage.getItem(BK_BASE) || 0);
+}
+let BK_CONFLICT = null;
+function setConflict(row){ BK_CONFLICT = row; window.dispatchEvent(new Event('souq-conflict')); }
 function bytesToB64(buf){ const b = new Uint8Array(buf); let s = ''; for(let i=0;i<b.length;i+=0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i+0x8000)); return btoa(s); }
 async function gzipB64(str){ return bytesToB64(await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); }
 async function gunzipB64(b64){ const bin = atob(b64); const b = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) b[i] = bin.charCodeAt(i); return await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); }
@@ -4900,21 +4921,52 @@ async function cloudBackup(acc){
     const raw = ledgerSnapshot();
     const hash = await sha256(raw);
     if(hash === localStorage.getItem(BK_HASH)) return 'same'; // مفيش جديد: ولا طلب للسيرفر
+    if(BK_CONFLICT) return 'conflict';
+    // قبل ما نكتب: نتأكد إن مفيش موبايل تاني رفع شغل جديد (طلب صغير من غير محتوى الدفتر)
+    const cur = await acc.sb.from('ledger_backups').select('updated_at,device').eq('user_id', acc.profile.id).maybeSingle();
+    if(cur.error) throw cur.error;
+    if(isForeign(cur.data)){ setConflict(cur.data); return 'conflict'; }
     const data = await gzipB64(raw);
-    const { error } = await acc.sb.from('ledger_backups').upsert({ user_id: acc.profile.id, data, bytes: raw.length, hash, updated_at: new Date().toISOString() });
+    const at = new Date().toISOString();
+    const { error } = await acc.sb.from('ledger_backups').upsert({ user_id: acc.profile.id, data, bytes: raw.length, hash, device: deviceId(), updated_at: at });
     if(error) throw error;
-    localStorage.setItem(BK_HASH, hash); localStorage.setItem(BK_AT, new Date().toISOString());
+    localStorage.setItem(BK_HASH, hash); localStorage.setItem(BK_AT, at); localStorage.setItem(BK_BASE, at);
     window.dispatchEvent(new Event('souq-backup'));
     return 'sent';
   } finally { BK_RUNNING = false; }
 }
 async function cloudRestore(acc){
-  const { data, error } = await acc.sb.from('ledger_backups').select('data,hash').eq('user_id', acc.profile.id).maybeSingle();
+  const { data, error } = await acc.sb.from('ledger_backups').select('data,hash,updated_at').eq('user_id', acc.profile.id).maybeSingle();
   if(error) throw error;
   if(!data) throw new Error('مفيش نسخة على السيرفر');
   const obj = JSON.parse(await gunzipB64(data.data));
   restoreBackup({ app:'nawalty', data: obj });
-  localStorage.setItem(BK_OK, acc.profile.id); localStorage.setItem(BK_HASH, await sha256(ledgerSnapshot())); localStorage.setItem(BK_AT, new Date().toISOString());
+  localStorage.setItem(BK_OK, acc.profile.id); localStorage.setItem(BK_HASH, await sha256(ledgerSnapshot())); localStorage.setItem(BK_AT, data.updated_at); localStorage.setItem(BK_BASE, data.updated_at);
+  BK_CONFLICT = null;
+}
+// الموبايل ده يبقى هو الأساس: نرفع نسخته فوق اللي على السيرفر
+async function cloudForceUpload(acc){
+  const row = BK_CONFLICT; BK_CONFLICT = null;
+  if(row) localStorage.setItem(BK_BASE, row.updated_at);
+  localStorage.removeItem(BK_HASH);
+  const r = await cloudBackup(acc);
+  window.dispatchEvent(new Event('souq-conflict'));
+  return r;
+}
+// نطلب من المتصفح مايمسحش بيانات الدفتر لما المساحة تقل أو التطبيق مايتفتحش فترة
+async function askPersist(){
+  try{ if(navigator.storage && navigator.storage.persist && !(await navigator.storage.persisted())) await navigator.storage.persist(); }catch(e){}
+}
+async function isPersisted(){ try{ return !!(navigator.storage && navigator.storage.persisted && await navigator.storage.persisted()); }catch(e){ return false; } }
+// أول ما التطبيق يفتح بنت: نشوف لو موبايل تاني رفع حاجة أحدث (مرة كل نص ساعة على الأكتر، من غير محتوى الدفتر)
+async function checkForeign(acc){
+  if(!cloudBackupReady(acc) || !navigator.onLine) return;
+  const last = +localStorage.getItem('souq_bk_check') || 0;
+  if(Date.now() - last < 30*60*1000) return;
+  const { data, error } = await acc.sb.from('ledger_backups').select('updated_at,device').eq('user_id', acc.profile.id).maybeSingle();
+  if(error) return;
+  localStorage.setItem('souq_bk_check', String(Date.now()));
+  if(isForeign(data)) setConflict(data);
 }
 const cloudDaysAgo = () => { const t = localStorage.getItem(BK_AT); return t ? (Date.now()-new Date(t).getTime())/864e5 : Infinity; };
 
@@ -4938,10 +4990,45 @@ function SyncAgent(){
     window.addEventListener('online', onOnline);
     window.addEventListener('souq-outbox', onOutbox);
     document.addEventListener('visibilitychange', onHide);
-    const first = setTimeout(()=>{ flushOutbox(acc.sb); backup(true); }, 6000);
+    askPersist();
+    const first = setTimeout(async ()=>{ flushOutbox(acc.sb); await checkForeign(acc).catch(()=>{}); backup(true); }, 6000);
     return ()=>{ clearTimeout(first); clearTimeout(timer); window.removeEventListener('nawalty-changed', onChange); window.removeEventListener('online', onOnline); window.removeEventListener('souq-outbox', onOutbox); document.removeEventListener('visibilitychange', onHide); };
   }, [acc && acc.profile.id]);
-  return null;
+  const [conflict,setC] = useState(null);
+  useEffect(()=>{ const f = ()=>setC(BK_CONFLICT); window.addEventListener('souq-conflict', f); return ()=>window.removeEventListener('souq-conflict', f); }, []);
+  return conflict ? <ConflictBox acc={acc} row={conflict}/> : null;
+}
+
+// نفس الحساب اتسجل على موبايلين: منرفعش فوق شغل الموبايل التاني من غير ما نسأل
+function ConflictBox({ acc, row }){
+  const [busy,setBusy] = useState(false);
+  const [sure,setSure] = useState(false);
+  const kind = (row.device||'').split('|')[1] || 'جهاز تاني';
+  const when = new Date(row.updated_at).toLocaleString('ar-EG-u-nu-latn', { weekday:'long', day:'numeric', month:'long', hour:'numeric', minute:'2-digit' });
+  async function takeServer(){
+    setBusy(true);
+    try{ downloadBackup('الموبايل-ده-قبل-التحديث-'+todayStr()); await cloudRestore(acc); notify('اتحدث الدفتر — بيفتح...'); setTimeout(()=>location.reload(), 700); }
+    catch(e){ setBusy(false); notify(souqError(e), {tone:'error'}); }
+  }
+  async function keepMine(){
+    if(!sure) return setSure(true);
+    setBusy(true);
+    try{ await cloudForceUpload(acc); notify('اترفعت نسخة الموبايل ده'); }
+    catch(e){ notify(souqError(e), {tone:'error'}); }
+    setBusy(false);
+  }
+  return (
+    <div className="fixed inset-0 z-[70] bg-ink/50 flex items-end md:items-center justify-center p-3" role="dialog" aria-modal="true">
+      <div className="bg-white rounded-3xl w-full max-w-md p-5 shadow-card-hover">
+        <h3 className="font-bold text-lg text-leaf-deep">حسابك اتفتح على {kind} تاني</h3>
+        <p className="text-sm text-ink/75 mt-2 leading-relaxed">الدفتر اتعدّل واترفع من هناك <b>{when}</b>. عشان الحسابات ماتتلخبطش، استخدم موبايل واحد بس للدفتر.</p>
+        <p className="text-sm text-ink/60 mt-2">لو هتكمل على الموبايل ده، هات النسخة الأحدث (هنزّل اللي على الموبايل ده كملف الأول للاحتياط).</p>
+        <button onClick={takeServer} disabled={busy} className="w-full bg-leaf-deep text-cream font-bold py-3 rounded-xl mt-4 disabled:opacity-60">{busy ? 'لحظة...' : 'هات النسخة الأحدث'}</button>
+        {sure && <p className="text-sm text-rust font-bold mt-3">نسخة {kind} اللي على السيرفر هتتشال، وأي حاجة اتسجلت هناك ومش هنا هتضيع.</p>}
+        <button onClick={keepMine} disabled={busy} className={`w-full font-bold py-3 rounded-xl mt-2 ${sure?'bg-rust text-white':'border border-leaf-line text-ink/70'}`}>{sure ? 'أيوه، ارفع نسخة الموبايل ده' : 'الموبايل ده هو الأساس — ارفع نسخته'}</button>
+      </div>
+    </div>
+  );
 }
 
 // أول مرة الحساب يفتح على جهاز: لو له دفتر على السيرفر نسأله يرجّعه ولا لأ
@@ -4954,7 +5041,7 @@ function CloudOffer({ meta, hasLocal, onDone }){
     try{ if(hasLocal) downloadBackup('قبل-الاسترجاع-'+todayStr()); await cloudRestore(acc); notify('رجع دفترك — بيفتح...'); setTimeout(()=>location.reload(), 700); }
     catch(e){ setBusy(false); notify(souqError(e), {tone:'error'}); }
   }
-  function keep(){ localStorage.setItem(BK_OK, acc.profile.id); localStorage.removeItem(BK_HASH); onDone(); }
+  function keep(){ localStorage.setItem(BK_OK, acc.profile.id); localStorage.setItem(BK_BASE, meta.updated_at); localStorage.removeItem(BK_HASH); onDone(); }
   return (
     <AccountShell title="نوالتي" sub="لقينا دفترك على السيرفر">
       <p className="text-ink/80 leading-relaxed">آخر نسخة اترفعت <b>{when}</b>.</p>
