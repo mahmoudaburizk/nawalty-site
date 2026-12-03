@@ -1404,7 +1404,6 @@ const NAV = [
   {key:'pricing', label:'التسعير', icon:'tag'},
   {key:'debts', label:'المديونات', icon:'debt'},
   {key:'market', label:'سوق الخرشوف', icon:'market'},
-  {key:'admin', label:'لوحة التحكم', icon:'users', admin:true, href:'admin/'},
   {key:'principles', label:'مبادئ تجارتي', icon:'book'},
   {key:'settings', label:'الإعدادات والنسخ الاحتياطي', icon:'gear'},
 ];
@@ -1423,8 +1422,8 @@ function Sidebar({page,setPage,user,onLock,onLogout,mobileOpen,setMobileOpen}){
         </div>
       </div>
       <nav className="flex-1 min-h-0 overflow-y-auto side-scroll py-3 px-4 space-y-1" aria-label="الأقسام">
-        {NAV.filter(item=>!item.admin || (acc && acc.profile.is_admin)).map(item=>(
-          <button key={item.key} onClick={()=>{ if(item.href){ location.href = item.href; return; } setPage(item.key); setMobileOpen(false); window.scrollTo(0,0);}} aria-current={page===item.key?'page':undefined}
+        {NAV.map(item=>(
+          <button key={item.key} onClick={()=>{setPage(item.key); setMobileOpen(false); window.scrollTo(0,0);}} aria-current={page===item.key?'page':undefined}
             className={`w-full flex items-center gap-4 px-5 py-2.5 rounded-[1.25rem] text-[15px] transition-all
               ${page===item.key ? 'bg-white text-leaf-deep font-black shadow-[0_4px_15px_rgba(0,0,0,0.15)]' : 'text-cream/85 hover:bg-white/10 hover:text-white'}`}>
             <Icon name={item.icon} className="w-5 h-5 shrink-0"/>
