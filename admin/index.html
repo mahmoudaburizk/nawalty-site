@@ -59,6 +59,18 @@
   .chart svg{display:block;width:100%;overflow:visible}
   .chart .bar{fill:var(--mid)}
   .chart .bar.now{fill:var(--deep)}
+  .chart .bar.neg{fill:var(--rust)}
+  .chart .zero{stroke:#9fb09f;stroke-width:1}
+  .money{direction:ltr;unicode-bidi:isolate}
+  .pos{color:var(--mid)} .negc{color:var(--rust)}
+  .sect{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:26px 2px 10px}
+  .sect h2{font-size:19px}
+  .kpis4{grid-template-columns:repeat(4,1fr);margin-bottom:14px}
+  .mini{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .mini div{background:var(--paper);border-radius:14px;padding:9px 10px}
+  .mini b{display:block;font-size:16px}
+  .mini small{color:var(--muted);font-size:11px}
+  h3{font-size:14px;font-weight:700;margin-bottom:6px}
   .chart .hit{fill:transparent}
   .chart .hit:hover + .bar, .chart g:hover .bar{fill:var(--gold)}
   .chart text{font-size:11px;fill:var(--muted);font-family:inherit}
@@ -68,10 +80,10 @@
 
   /* horizontal bars */
   .hb{display:flex;flex-direction:column;gap:10px}
-  .hb .it{display:grid;grid-template-columns:76px 1fr 38px;align-items:center;gap:10px;font-size:13px}
+  .hb .it{display:grid;grid-template-columns:84px 1fr auto;align-items:center;gap:10px;font-size:13px}
   .hb .tr{height:10px;border-radius:6px;background:var(--cream);overflow:hidden}
   .hb .fl{height:100%;border-radius:6px;background:var(--mid)}
-  .hb .n{font-weight:700;text-align:left}
+  .hb .n{font-weight:700;text-align:left;min-width:30px}
   .split{display:flex;gap:10px}
   .split > div{flex:1;border-radius:16px;padding:12px;background:var(--cream)}
   .split .v{font-size:26px;font-weight:700}
@@ -167,7 +179,7 @@
   .toast.bad{background:var(--rust)}
   .loading{padding:80px 20px;text-align:center;color:var(--muted)}
 
-  @media (max-width:1100px){ .kpis{grid-template-columns:repeat(3,1fr)} .three{grid-template-columns:1fr 1fr} .three > :last-child{grid-column:1 / -1} }
+  @media (max-width:1100px){ .kpis4{grid-template-columns:repeat(2,1fr)} .kpis{grid-template-columns:repeat(3,1fr)} .three{grid-template-columns:1fr 1fr} .three > :last-child{grid-column:1 / -1} }
   @media (max-width:760px){
     .kpis{grid-template-columns:repeat(2,1fr)} .charts,.three{grid-template-columns:1fr} .three > :last-child{grid-column:auto}
     header .logo span,.who{display:none} main{padding:16px 12px 40px} .kpi .v{font-size:26px}
@@ -192,6 +204,9 @@ const DAY = 864e5;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = n => Number(n||0).toLocaleString('en-US');
+const money = n => `<span class="money">${Math.round(n||0).toLocaleString('en-US')}</span>`;
+const moneyC = n => `<span class="money ${n < 0 ? 'negc' : ''}">${Math.round(n||0).toLocaleString('en-US')}</span>`;
+const short = n => { const a = Math.abs(n); const s = a >= 1e6 ? (a/1e6).toFixed(a >= 1e7 ? 0 : 1) + 'م' : a >= 1e3 ? Math.round(a/1e3) + 'ك' : String(Math.round(a)); return '\u2066' + (n < 0 ? '-' : '') + s.replace(/[مك]$/, '') + '\u2069' + (s.match(/[مك]$/) || [''])[0]; };
 const phoneEmail = p => `t${p}@nawalty.app`;
 const normPhone = v => { let d = String(v||'').replace(/[٠-٩]/g, c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g,''); if(d.startsWith('20') && d.length===12) d='0'+d.slice(2); return d; };
 const okPhone = p => /^01\d{9}$/.test(p);
@@ -236,7 +251,11 @@ async function start(){
 }
 async function load(){
   $('#body').innerHTML = '<div class="loading">بيجيب البيانات...</div>';
-  try{ S.data = await call({ action:'list' }); renderBody(); }
+  try{
+    const [d, st] = await Promise.all([ call({ action:'list' }), sb.from('trader_stats').select('user_id,stats,updated_at') ]);
+    d.stats = st.error ? [] : (st.data || []);
+    S.data = d; renderBody();
+  }
   catch(e){ $('#body').innerHTML = `<div class="card empty">ماقدرناش نجيب البيانات: ${esc(e.message)}<br><br><button class="btn btn-ghost" onclick="load()">حاول تاني</button></div>`; }
 }
 
@@ -289,6 +308,7 @@ function compute(){
   const now = Date.now();
   const traders = d.traders.map(t => ({ ...t, posts:0, comments:0, sent:0, likes:0, act30:0, lastAct:null }));
   const byId = Object.fromEntries(traders.map(t => [t.id, t]));
+  (d.stats||[]).forEach(x => { if(byId[x.user_id]){ byId[x.user_id].st = x.stats; byId[x.user_id].stAt = x.updated_at; } });
   const touch = (t, iso) => { if(!t) return; const ts = +new Date(iso); if(now - ts <= 30*DAY) t.act30++; if(!t.lastAct || ts > t.lastAct) t.lastAct = ts; };
   (a.posts||[]).forEach(x => { const t = byId[x.author]; if(t){ t.posts++; touch(t, x.created_at); } });
   (a.comments||[]).forEach(x => { const t = byId[x.author]; if(t){ t.comments++; touch(t, x.created_at); } });
@@ -324,27 +344,47 @@ function compute(){
     { k:'موقوفين', n: members.filter(t => !t.active).length },
   ];
   const top = members.filter(t => t.act30 > 0).sort((x, y) => y.act30 - x.act30).slice(0, 6);
-  return { traders, members, seen7, never, weeks, days, offers, requests, kinds, status, top };
+  // أرقام النوالات (من الملخص اللي الموبايلات بتبعته)
+  const withSt = traders.filter(t => t.st);
+  const curWeek = (() => { const x = new Date(weekStart(now)); return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`; })();
+  const sumSt = f => withSt.reduce((s, t) => s + (f(t.st) || 0), 0);
+  const nw = {
+    count: withSt.length,
+    labor: sumSt(x => x.counts.labor), workers: sumSt(x => x.counts.workers), sakinaWorkers: sumSt(x => x.counts.sakinaWorkers), takhrit: sumSt(x => x.counts.takhrit),
+    sakinas: sumSt(x => x.counts.sakinas), jalaba: sumSt(x => x.counts.jalaba), factories: sumSt(x => x.counts.factories), transport: sumSt(x => x.counts.transport),
+    seasonSales: sumSt(x => x.season.sales), seasonProfit: sumSt(x => x.season.profit), seasonCosts: sumSt(x => x.season.costs),
+    weekProfit: sumSt(x => x.week.start === curWeek ? x.week.profit : 0), weekSales: sumSt(x => x.week.start === curWeek ? x.week.sales : 0),
+    receivables: sumSt(x => x.money.receivables), payables: sumSt(x => x.money.payables),
+  };
+  const wk = {};
+  withSt.forEach(t => (t.st.weekly||[]).forEach(w => { const o = wk[w.w] = wk[w.w] || { w:w.w, profit:0, sales:0, costs:0, n:0 }; o.profit += w.profit; o.sales += w.sales; o.costs += w.costs; o.n++; }));
+  const pw = Array.from({ length:12 }, (_, i) => { const x = new Date(weekStart(now) - (11 - i) * 7 * DAY); const k = `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`; const o = wk[k] || { profit:0, sales:0, costs:0, n:0 }; return { n:o.profit, sales:o.sales, costs:o.costs, cnt:o.n, label:dateShort(x) }; });
+  const costTotals = {};
+  withSt.forEach(t => Object.entries(t.st.costs||{}).forEach(([k, v]) => costTotals[k] = (costTotals[k]||0) + v));
+  return { traders, members, seen7, never, weeks, days, offers, requests, kinds, status, top, withSt, nw, pw, costTotals, curWeek };
 }
 
 /* ---------- الرسوم ---------- */
 // أعمدة رأسية بسيطة. الأقدم على اليمين والأحدث على الشمال (نفس اتجاه القراية)
 function bars(id, items, opts){
   const W = 600, H = opts.h || 170, pb = 22, pt = 8;
-  const max = Math.max(1, ...items.map(x => x.n));
-  const step = niceStep(max), top = Math.ceil(max / step) * step;
+  const max = Math.max(0, ...items.map(x => x.n)), min = Math.min(0, ...items.map(x => x.n));
+  const step = niceStep(Math.max(1, max - min)), top = Math.max(step, Math.ceil(max / step) * step), bot = Math.floor(min / step) * step;
   const n = items.length, gap = n > 20 ? 3 : 8, bw = (W - gap * (n - 1)) / n;
-  const y = v => pt + (H - pt - pb) * (1 - v / top);
+  const y = v => pt + (H - pt - pb) * (top - v) / (top - bot);
+  const fl = opts.fmt || (v => v);
   let g = '';
-  for(let v = 0; v <= top; v += step) g += `<line class="gl" x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${W + 6}" y="${y(v) + 4}" text-anchor="start">${v}</text>`;
+  for(let v = bot; v <= top + 1e-9; v += step) g += `<line class="${v === 0 && bot < 0 ? 'zero' : 'gl'}" x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${W + 6}" y="${y(v) + 4}" text-anchor="start">${fl(v)}</text>`;
   items.forEach((it, i) => {
     const x = W - (i + 1) * bw - i * gap;
-    const hgt = Math.max(it.n ? 3 : 0, y(0) - y(it.n));
+    const neg = it.n < 0, y0 = y(0);
+    const hgt = Math.max(it.n ? 3 : 0, Math.abs(y(it.n) - y0));
     const r = Math.min(4, bw / 2, hgt);
-    const yy = y(0) - hgt;
-    const path = hgt ? `M${x},${y(0)} V${yy + r} Q${x},${yy} ${x + r},${yy} H${x + bw - r} Q${x + bw},${yy} ${x + bw},${yy + r} V${y(0)} Z` : '';
+    let path = '';
+    if(hgt && !neg){ const yy = y0 - hgt; path = `M${x},${y0} V${yy + r} Q${x},${yy} ${x + r},${yy} H${x + bw - r} Q${x + bw},${yy} ${x + bw},${yy + r} V${y0} Z`; }
+    if(hgt && neg){ const yy = y0 + hgt; path = `M${x},${y0} V${yy - r} Q${x},${yy} ${x + r},${yy} H${x + bw - r} Q${x + bw},${yy} ${x + bw},${yy - r} V${y0} Z`; }
     const lab = (opts.every ? i % opts.every === (n - 1) % opts.every : true) ? `<text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${esc(it.label)}</text>` : '';
-    g += `<g data-i="${i}"><rect class="hit" x="${x - gap / 2}" y="0" width="${bw + gap}" height="${H - pb}"/>${path ? `<path class="bar${i === n - 1 ? ' now' : ''}" d="${path}"/>` : ''}${lab}</g>`;
+    g += `<g data-i="${i}"><rect class="hit" x="${x - gap / 2}" y="0" width="${bw + gap}" height="${H - pb}"/>${path ? `<path class="bar${neg ? ' neg' : i === n - 1 ? ' now' : ''}" d="${path}"/>` : ''}${lab}</g>`;
   });
   const el = document.getElementById(id);
   el.innerHTML = `<svg viewBox="-4 0 ${W + 34} ${H}" role="img" aria-label="${esc(opts.aria)}">${g}</svg>`;
@@ -373,6 +413,8 @@ function renderBody(){
     ${kpi('رسايل بين التجار', d.messages, 'من أول ما السوق اشتغل')}
     ${kpi('تعليقات', d.comments, '')}
   </div>
+  ${nawalaSection(c)}
+  <div class="sect"><h2>السوق والتجار</h2></div>
   <div class="row charts">
     <div class="card"><div class="chead"><h2>نشاط السوق كل يوم</h2><span class="sub">آخر ٣٠ يوم · ${fmt(total30)} حركة</span></div><div class="chart" id="ch-days"></div><p class="note" style="margin-top:6px">الحركة = بوست أو تعليق أو رسالة أو إعجاب</p></div>
     <div class="card"><div class="chead"><h2>حسابات جديدة كل أسبوع</h2><span class="sub">آخر ١٢ أسبوع</span></div><div class="chart" id="ch-weeks"></div></div>
@@ -396,6 +438,8 @@ function renderBody(){
       ${th('name','التاجر')}${th('kind','الشغل')}${th('status','الحالة')}${th('last','آخر دخول')}${th('created','اتعمل')}${th('posts','بوستات')}${th('sent','رسايل')}${th('comments','تعليقات')}${th('act30','نشاط ٣٠ يوم')}
     </tr></thead><tbody id="tb"></tbody></table></div>
   </div>`;
+  if(c.withSt.length) bars('ch-profit', c.pw, { h:190, every:2, fmt: short, aria:'ربح كل النوالات كل أسبوع', tip: x => `<b>أسبوع ${x.label}</b><br>${x.n < 0 ? 'خسارة' : 'ربح'}: ${Math.round(Math.abs(x.n)).toLocaleString('en-US')} ج<br>مبيعات ${Math.round(x.sales).toLocaleString('en-US')} · تكاليف ${Math.round(x.costs).toLocaleString('en-US')}<br>${x.cnt} نوالة سجلت` });
+  document.querySelectorAll('#nwt tr[data-id]').forEach(r => r.onclick = () => openTrader(r.dataset.id));
   bars('ch-days', c.days, { h:180, every:5, aria:'نشاط السوق كل يوم', tip: x => `<b>${x.label}</b><br>${x.posts} بوست · ${x.comments} تعليق<br>${x.messages} رسالة · ${x.likes} إعجاب` });
   bars('ch-weeks', c.weeks, { h:180, every:2, aria:'حسابات جديدة كل أسبوع', tip: x => `<b>${x.tip}</b><br>${x.n} حساب جديد` });
   $('#q').oninput = e => { S.q = e.target.value; renderTable(); };
@@ -405,6 +449,34 @@ function renderBody(){
   $('#add').onclick = () => openTrader(null);
   $('#csv').onclick = exportCsv;
   renderTable();
+}
+function nawalaSection(c){
+  const nw = c.nw;
+  if(!c.withSt.length) return `<div class="sect"><h2>شغل النوالات</h2></div><div class="card empty">لسه مفيش أرقام من النوالات. أول ما التجار يفتحوا البرنامج، الموبايل هيبعت ملخص أرقامهم وهتظهر هنا.</div>`;
+  const COST_LABELS = { jalaba:'الجلابة', raseef:'المشتريات (الرصيف)', labor:'العمال', transport:'العربيات', expenses:'مصاريف النوالة', equipment:'العدة' };
+  const costs = Object.entries(c.costTotals).map(([k, v]) => ({ k: COST_LABELS[k] || k, n: Math.round(v) })).sort((a, b) => b.n - a.n);
+  const list = [...c.withSt].sort((a, b) => (b.st.season.profit||0) - (a.st.season.profit||0));
+  const margin = nw.seasonSales ? Math.round(nw.seasonProfit / nw.seasonSales * 100) : null;
+  return `
+  <div class="sect"><h2>شغل النوالات</h2><span class="sub">من ${fmt(nw.count)} نوالة بعتت أرقامها</span></div>
+  <div class="row kpis4">
+    <div class="card kpi"><span class="l">العمال عند كل النوالات</span><span class="v num">${fmt(nw.labor)}</span><span class="h">${fmt(nw.workers)} نفر · ${fmt(nw.sakinaWorkers)} عاملة · ${fmt(nw.takhrit)} تخريط</span></div>
+    <div class="card kpi"><span class="l">ربح الأسبوع ده (كل النوالات)</span><span class="v num">${moneyC(nw.weekProfit)}</span><span class="h">مبيعات الأسبوع ${money(nw.weekSales)}</span></div>
+    <div class="card kpi"><span class="l">ربح الموسم (كل النوالات)</span><span class="v num">${moneyC(nw.seasonProfit)}</span><span class="h">${margin == null ? '&nbsp;' : `هامش ${margin}% من المبيعات`}</span></div>
+    <div class="card kpi"><span class="l">مبيعات الموسم</span><span class="v num">${money(nw.seasonSales)}</span><span class="h">${fmt(nw.factories)} مصنع وتاجر · ${fmt(nw.jalaba)} جلاب</span></div>
+  </div>
+  <div class="row charts">
+    <div class="card"><div class="chead"><h2>ربح كل النوالات كل أسبوع</h2><span class="sub">آخر ١٢ أسبوع · بالجنيه</span></div><div class="chart" id="ch-profit"></div><p class="note" style="margin-top:6px">الأحمر = أسبوع خسارة</p></div>
+    <div class="card"><div class="chead"><h2>التكاليف فين؟</h2><span class="sub">الموسم كله · بالجنيه</span></div>${costs.length ? hbars(costs) : '<div class="empty">مفيش تكاليف</div>'}
+      <div class="mini" style="margin-top:14px"><div><b class="num">${money(nw.receivables)}</b><small>فلوس ليهم بره</small></div><div><b class="num">${money(nw.payables)}</b><small>فلوس عليهم</small></div><div><b class="num">${fmt(nw.sakinas)}</b><small>نوالة (سكينة)</small></div></div>
+    </div>
+  </div>
+  <div class="tw" style="margin-bottom:6px"><table id="nwt"><thead><tr>
+    <th>النوالة</th><th>العمال</th><th>نوالات</th><th>جلابة</th><th>مصانع وتجار</th><th>عربيات</th><th>ربح الأسبوع</th><th>ربح الموسم</th><th>مبيعات الموسم</th><th>الهامش</th><th>آخر تحديث</th>
+  </tr></thead><tbody>${list.map(t => { const x = t.st; const m = x.season.sales ? Math.round(x.season.profit / x.season.sales * 100) + '%' : '—'; const wp = x.week.start === c.curWeek ? x.week.profit : 0; return `<tr data-id="${t.id}">
+    <td><b>${esc(t.name || 'من غير اسم')}</b></td><td class="num"><b>${fmt(x.counts.labor)}</b></td><td class="num">${fmt(x.counts.sakinas)}</td><td class="num">${fmt(x.counts.jalaba)}</td><td class="num">${fmt(x.counts.factories)}</td><td class="num">${fmt(x.counts.transport)}</td>
+    <td class="num">${moneyC(wp)}</td><td class="num"><b>${moneyC(x.season.profit)}</b></td><td class="num">${money(x.season.sales)}</td><td class="num">${m}</td><td class="muted">${esc(ago(t.stAt))}</td></tr>`; }).join('')}</tbody></table></div>
+  <p class="note">الأرقام دي ملخص بيبعته موبايل كل تاجر لما يفتح البرنامج (مرة كل نص ساعة على الأكتر).</p>`;
 }
 function kpi(l, v, h, alert){ return `<div class="card kpi${alert ? ' alert' : ''}"><span class="l">${l}</span><span class="v num">${fmt(v)}</span><span class="h">${h || '&nbsp;'}</span></div>`; }
 function th(k, l){ const on = S.sort.k === k; return `<th data-k="${k}">${l}${on ? `<span class="ar">${S.sort.dir > 0 ? '▲' : '▼'}</span>` : ''}</th>`; }
@@ -468,6 +540,11 @@ function openTrader(id){
     </div>
     <div class="db">
       ${t ? `<div class="stats4"><div><b class="num">${fmt(t.posts)}</b><small>بوستات</small></div><div><b class="num">${fmt(t.sent)}</b><small>رسايل</small></div><div><b class="num">${fmt(t.comments)}</b><small>تعليقات</small></div><div><b class="num">${fmt(t.act30)}</b><small>نشاط ٣٠ يوم</small></div></div>
+        ${t.st ? `<div><h3>أرقام النوالة <span class="note">· اتحدثت ${esc(ago(t.stAt))}</span></h3>
+          <div class="mini"><div><b class="num">${fmt(t.st.counts.labor)}</b><small>عامل</small></div><div><b class="num">${moneyC(t.st.week.start === S.c.curWeek ? t.st.week.profit : 0)}</b><small>ربح الأسبوع</small></div><div><b class="num">${moneyC(t.st.season.profit)}</b><small>ربح الموسم</small></div>
+          <div><b class="num">${money(t.st.season.sales)}</b><small>مبيعات الموسم</small></div><div><b class="num">${fmt(t.st.counts.jalaba)}</b><small>جلاب</small></div><div><b class="num">${fmt(t.st.counts.factories)}</b><small>مصنع وتاجر</small></div>
+          <div><b class="num">${money(t.st.money.cash)}</b><small>الرصيد النقدي</small></div><div><b class="num">${money(t.st.money.receivables)}</b><small>ليه بره</small></div><div><b class="num">${money(t.st.money.payables)}</b><small>عليه</small></div></div>
+          <div class="chart" id="ch-tr" style="margin-top:10px"></div></div>` : '<p class="note">النوالة دي لسه مابعتتش أرقامها — هتظهر أول ما التاجر يفتح البرنامج.</p>'}
         <div class="contact"><a class="btn btn-ghost" href="tel:${esc(t.phone)}">اتصل</a>${wa ? `<a class="btn btn-ghost" href="${wa}" target="_blank" rel="noopener">واتساب</a>` : ''}</div>` : ''}
       <label class="f">الاسم<input id="fn" value="${esc(f.name)}" placeholder="مثلاً: نوالة الحاج أحمد"></label>
       <label class="f">رقم الموبايل<input id="fp" class="ltr num" inputmode="tel" value="${esc(f.phone)}" placeholder="01xxxxxxxxx"><span class="note">ده اللي بيدخل بيه</span></label>
@@ -485,6 +562,7 @@ function openTrader(id){
     </div>`;
   document.body.append(ov, dr);
   dr.querySelector('.x').onclick = close;
+  if(t && t.st && t.st.weekly && t.st.weekly.length) bars('ch-tr', t.st.weekly.slice(-8).map(w => ({ n:w.profit, sales:w.sales, costs:w.costs, label:dateShort(w.w + 'T00:00:00') })), { h:130, fmt: short, aria:'ربح النوالة كل أسبوع', tip: x => `<b>أسبوع ${x.label}</b><br>${x.n < 0 ? 'خسارة' : 'ربح'}: ${Math.round(Math.abs(x.n)).toLocaleString('en-US')} ج<br>مبيعات ${Math.round(x.sales).toLocaleString('en-US')}` });
   dr.querySelectorAll('.kinds button').forEach(b => b.onclick = () => { f.kind = b.dataset.k; dr.querySelectorAll('.kinds button').forEach(x => x.classList.toggle('on', x === b)); });
   dr.querySelector('#gen').onclick = () => { dr.querySelector('#fw').value = makePassword(); };
   const paint = () => {

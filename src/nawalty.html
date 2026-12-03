@@ -5287,6 +5287,37 @@ function AccountBlocked({ name, onSignOut }){
   );
 }
 
+/* ---------- ملخص أرقام النوالة للوحة التحكم ---------- */
+// أرقام إجمالية بس (من غير أسماء ولا عمليات): بتتبعت مرة كل نص ساعة لما البرنامج يتفتح
+const STATS_SENT_KEY = 'souq_stats_sent';
+async function syncStats(acc, db, user){
+  if(!acc || isDemo()) return;
+  const last = +localStorage.getItem(STATS_SENT_KEY) || 0;
+  if(Date.now() - last < 30*60*1000) return;
+  const data = await loadAllData();
+  const ws = getWeekStart(todayStr());
+  const o = computeOverview(data, db, user, ws);
+  const a = computeAnalytics(data, db);
+  const r = x => Math.round((+x || 0) * 100) / 100;
+  const n = k => (data[k] || []).length;
+  const stats = {
+    v: 1,
+    counts: {
+      workers: n('workers'), sakinas: n('sakinas'), sakinaWorkers: n('sakinaWorkers'), takhrit: n('takhritFixed') + n('banadeer'),
+      jalaba: n('jalaba'), factories: n('factories'), raseef: n('raseef'), transport: n('transport'),
+      labor: n('workers') + n('sakinaWorkers') + n('takhritFixed') + n('banadeer'),
+    },
+    week: { start: ws, sales: r(o.groups.factories.earnedWeek), profit: r(o.weekProfit) },
+    season: { sales: r(a.sales), costs: r(a.totalCosts), profit: r(a.profit), margin: a.margin == null ? null : r(a.margin), weeks: a.series.filter(w=>w.sales || w.costs).length,
+      pricePerKilo: a.pricePerKilo == null ? null : r(a.pricePerKilo), costPerKilo: a.costPerKilo == null ? null : r(a.costPerKilo) },
+    money: { cash: r(o.cash), receivables: r(o.receivables), payables: r(o.payables), capital: r(o.capital) },
+    costs: Object.fromEntries(a.costParts.map(x=>[x.key, r(x.value)])),
+    weekly: a.series.slice(-16).map(w=>({ w: w.weekStart, sales: r(w.sales), costs: r(w.costs), profit: r(w.profit) })),
+  };
+  const { error } = await acc.sb.from('trader_stats').upsert({ user_id: acc.profile.id, stats, updated_at: new Date().toISOString() });
+  if(!error) localStorage.setItem(STATS_SENT_KEY, String(Date.now()));
+}
+
 function App(){
   const acc = React.useContext(AccountCtx);
   const [user,setUser] = useState(null);
@@ -5312,6 +5343,7 @@ function App(){
   }
   PDF_OWNER = (user && user.name) || '';
   useEffect(()=>{ if(user && user.name) loadPrices(); }, [user && user.name]);
+  useEffect(()=>{ if(!pricesReady || !user) return; const t = setTimeout(()=>{ syncStats(acc, db, user).catch(()=>{}); }, 4000); return ()=>clearTimeout(t); }, [pricesReady]);
   // قفل تلقائي بعد ١٥ دقيقة من غير استخدام
   useEffect(()=>{
     if(!localStorage.getItem('nawalty_pin')) return;
