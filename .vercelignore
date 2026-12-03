@@ -1,0 +1,6 @@
+src/
+tests/
+tools/
+supabase/
+node_modules/
+dist/
