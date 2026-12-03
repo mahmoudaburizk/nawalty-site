@@ -1404,7 +1404,7 @@ const NAV = [
   {key:'pricing', label:'التسعير', icon:'tag'},
   {key:'debts', label:'المديونات', icon:'debt'},
   {key:'market', label:'سوق الخرشوف', icon:'market'},
-  {key:'admin', label:'لوحة التحكم', icon:'users', admin:true},
+  {key:'admin', label:'لوحة التحكم', icon:'users', admin:true, href:'admin/'},
   {key:'principles', label:'مبادئ تجارتي', icon:'book'},
   {key:'settings', label:'الإعدادات والنسخ الاحتياطي', icon:'gear'},
 ];
@@ -1424,7 +1424,7 @@ function Sidebar({page,setPage,user,onLock,onLogout,mobileOpen,setMobileOpen}){
       </div>
       <nav className="flex-1 min-h-0 overflow-y-auto side-scroll py-3 px-4 space-y-1" aria-label="الأقسام">
         {NAV.filter(item=>!item.admin || (acc && acc.profile.is_admin)).map(item=>(
-          <button key={item.key} onClick={()=>{setPage(item.key); setMobileOpen(false); window.scrollTo(0,0);}} aria-current={page===item.key?'page':undefined}
+          <button key={item.key} onClick={()=>{ if(item.href){ location.href = item.href; return; } setPage(item.key); setMobileOpen(false); window.scrollTo(0,0);}} aria-current={page===item.key?'page':undefined}
             className={`w-full flex items-center gap-4 px-5 py-2.5 rounded-[1.25rem] text-[15px] transition-all
               ${page===item.key ? 'bg-white text-leaf-deep font-black shadow-[0_4px_15px_rgba(0,0,0,0.15)]' : 'text-cream/85 hover:bg-white/10 hover:text-white'}`}>
             <Icon name={item.icon} className="w-5 h-5 shrink-0"/>
@@ -5288,178 +5288,6 @@ function AccountBlocked({ name, onSignOut }){
   );
 }
 
-/* ---------- لوحة التحكم (للمدير بس) ---------- */
-async function adminCall(sb, body){
-  const { data, error } = await sb.functions.invoke('admin-users', { body });
-  if(error){
-    let msg = error.message;
-    try{ const j = await error.context.json(); if(j && j.error) msg = j.error; }catch(e){}
-    throw new Error(msg);
-  }
-  return data;
-}
-function makePassword(){
-  // ٦ أرقام وحرفين صغيرين (من غير حروف بتتلخبط زي l و o)
-  const a = new Uint32Array(3); crypto.getRandomValues(a);
-  const letters = 'abcdefghjkmnpqrstuvwxyz';
-  return String(100000 + (a[0] % 900000)) + letters[a[1] % letters.length] + letters[a[2] % letters.length];
-}
-function loginMessage(t, password){
-  return `أهلاً ${t.name}، ده حسابك على نوالتي:\nالرابط: ${location.origin}${location.pathname}\nرقم الموبايل: ${t.phone}\nكلمة السر: ${password}\nبتدخل مرة واحدة بس والموبايل هيفتكرك.`;
-}
-async function shareLogin(t, password){
-  const text = loginMessage(t, password);
-  try{
-    if(navigator.share){ await navigator.share({ text }); return; }
-  }catch(e){ if(e && e.name==='AbortError') return; }
-  try{ await navigator.clipboard.writeText(text); notify('اتنسخت بيانات الدخول — الصقها للتاجر على واتساب'); }
-  catch(e){ notify('ماقدرناش ننسخ — ابعتله الرقم وكلمة السر بنفسك', {tone:'error'}); }
-}
-function lastSeen(iso){ return iso ? 'آخر دخول '+timeAgo(iso).replace(/^من /,'من ') : 'لسه مادخلش'; }
-
-function AdminPage(){
-  const acc = React.useContext(AccountCtx);
-  const sb = acc.sb;
-  const [data,setData] = useState(null);
-  const [err,setErr] = useState('');
-  const [q,setQ] = useState('');
-  const [filter,setFilter] = useState('all');
-  const [edit,setEdit] = useState(null);
-  const [created,setCreated] = useState(null);
-  const load = async ()=>{ setErr(''); try{ setData(await adminCall(sb, { action:'list' })); }catch(e){ setErr(e.message); } };
-  useEffect(()=>{ load(); }, []);
-  const traders = (data && data.traders) || [];
-  const shown = traders.filter(t=>(filter==='all' || (filter==='active' ? t.active : !t.active)) && (!q.trim() || (t.name||'').includes(q.trim()) || (t.phone||'').includes(normPhone(q) || q.trim())));
-  const activeN = traders.filter(t=>t.active).length;
-  const stats = [
-    { l:'كل الحسابات', v: traders.length, i:'users' },
-    { l:'شغالين', v: activeN, i:'check' },
-    { l:'بوستات السوق', v: data ? data.posts||0 : 0, i:'market' },
-    { l:'رسايل', v: data ? data.messages||0 : 0, i:'chat' },
-  ];
-  return (
-    <div className="p-4 md:p-8 space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="hidden md:flex font-display text-3xl text-leaf-deep items-center gap-2"><Icon name="users" className="w-7 h-7"/>لوحة التحكم</h1>
-        <button onClick={()=>setEdit({ isNew:true, name:'', phone:'', kind:'تاجر', password: makePassword(), active:true })} className="flex items-center gap-2 bg-leaf-deep text-cream font-bold px-4 py-2.5 rounded-xl mr-auto"><Icon name="plus" className="w-5 h-5"/>تاجر جديد</button>
-      </div>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {stats.map(s=>(
-          <div key={s.l} className="bg-white rounded-3xl border border-leaf-line/30 p-4 flex items-center gap-3">
-            <span className="w-10 h-10 rounded-full bg-leaf-pale text-leaf-deep flex items-center justify-center shrink-0"><Icon name={s.i} className="w-5 h-5"/></span>
-            <div><div className="num text-2xl font-bold text-ink leading-none">{data ? s.v : '—'}</div><div className="text-xs text-ink/55 mt-1">{s.l}</div></div>
-          </div>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[200px]">
-          <Icon name="search" className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-ink/40"/>
-          <input value={q} onChange={e=>setQ(e.target.value)} placeholder="دوّر بالاسم أو الرقم" className="w-full bg-white border border-leaf-line/50 rounded-full pr-10 pl-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-leaf-mid/30"/>
-        </div>
-        {[['all','الكل'],['active','شغالين'],['stopped','موقوفين']].map(([k,l])=>(
-          <button key={k} onClick={()=>setFilter(k)} className={`px-4 py-2 rounded-full text-sm font-bold border ${filter===k?'bg-leaf-deep text-cream border-leaf-deep':'bg-white border-leaf-line/50 text-ink/65'}`}>{l}</button>
-        ))}
-      </div>
-      {err && <ErrorBox error={err} onRetry={load}/>}
-      {!data && !err && <LoadingBox text="بيجيب التجار..."/>}
-      {data && shown.length===0 && <div className="bg-white rounded-3xl border border-leaf-line/30 p-8 text-center text-ink/60">{traders.length<=1 ? 'لسه مضفتش تجار — دوس «تاجر جديد».' : 'مفيش نتايج'}</div>}
-      <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
-        {shown.map(t=>(
-          <button key={t.id} onClick={()=>setEdit({ ...t, password:'' })} className="bg-white rounded-3xl border border-leaf-line/30 p-4 text-right flex items-center gap-3 hover:shadow-card transition">
-            <PersonAvatar label={t.kind} size={12}/>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-1.5 font-bold text-ink"><span className="truncate">{t.name || 'من غير اسم'}</span>{t.is_admin && <span className="shrink-0 text-[10px] rounded-full px-1.5 py-0.5 bg-gold/15 text-gold-dark">المدير</span>}</div>
-              <div className="num text-sm text-ink/60" dir="ltr" style={{textAlign:'right'}}>{t.phone}</div>
-              <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                <KindChip label={t.kind}/>
-                <span className={`text-[11px] font-bold rounded-full px-2 py-0.5 ${t.active?'bg-leaf-pale text-leaf-deep':'bg-rust/10 text-rust'}`}>{t.active ? 'شغال' : 'موقوف'}</span>
-                {t.banned && <span className="text-[11px] font-bold rounded-full px-2 py-0.5 bg-rust/10 text-rust">ممنوع من السوق</span>}
-              </div>
-              <div className="text-[11px] text-ink/45 mt-1">{lastSeen(t.last_sign_in_at)}</div>
-            </div>
-          </button>
-        ))}
-      </div>
-      {edit && <TraderSheet sb={sb} me={acc.profile} t={edit} onClose={()=>setEdit(null)} onSaved={(info)=>{ setEdit(null); if(info) setCreated(info); load(); }}/>}
-      {created && (
-        <Sheet title="الحساب اتعمل" onClose={()=>setCreated(null)} footer={<button onClick={()=>shareLogin(created.t, created.password)} className="w-full bg-leaf-deep text-cream font-bold py-3 rounded-xl flex items-center justify-center gap-2"><Icon name="whatsapp" className="w-5 h-5"/>ابعتله بيانات الدخول</button>}>
-          <p className="text-sm text-ink/75">ابعت للتاجر الرقم وكلمة السر عشان يدخل. كلمة السر مش هتظهر تاني، بس تقدر تغيرها في أي وقت.</p>
-          <div className="bg-cream/70 rounded-2xl p-4 space-y-2 text-sm">
-            <div className="flex justify-between gap-3"><span className="text-ink/60">الاسم</span><b>{created.t.name}</b></div>
-            <div className="flex justify-between gap-3"><span className="text-ink/60">رقم الموبايل</span><b className="num" dir="ltr">{created.t.phone}</b></div>
-            <div className="flex justify-between gap-3"><span className="text-ink/60">كلمة السر</span><b className="num tracking-wider" dir="ltr">{created.password}</b></div>
-          </div>
-        </Sheet>
-      )}
-    </div>
-  );
-}
-
-function TraderSheet({ sb, me, t, onClose, onSaved }){
-  const [f,setF] = useState({ name:t.name||'', phone:t.phone||'', kind:t.kind||'تاجر', password:t.password||'', active: t.active!==false, banned: !!t.banned });
-  const [busy,setBusy] = useState(false);
-  const set = (k,v)=>setF(p=>({ ...p, [k]:v }));
-  const self = !t.isNew && t.id===me.id;
-  async function save(){
-    const phone = normPhone(f.phone);
-    if(f.name.trim().length < 2) return notify('اكتب اسم التاجر', {tone:'error'});
-    if(!/^01\d{9}$/.test(phone)) return notify('رقم الموبايل لازم ١١ رقم ويبدأ بـ 01', {tone:'error'});
-    if((t.isNew || f.password) && f.password.length < 6) return notify('كلمة السر لازم ٦ حروف أو أرقام على الأقل', {tone:'error'});
-    setBusy(true);
-    try{
-      if(t.isNew){
-        await adminCall(sb, { action:'create', name:f.name.trim(), phone, kind:f.kind, password:f.password });
-        onSaved({ t:{ name:f.name.trim(), phone }, password:f.password });
-      } else {
-        const body = { action:'update', id:t.id };
-        if(f.name.trim()!==t.name) body.name = f.name.trim();
-        if(phone!==t.phone) body.phone = phone;
-        if(f.kind!==t.kind) body.kind = f.kind;
-        if(f.password) body.password = f.password;
-        if(f.active!==t.active) body.active = f.active;
-        if(f.banned!==!!t.banned) body.banned = f.banned;
-        await adminCall(sb, body);
-        notify('اتحفظ');
-        onSaved(f.password || body.phone ? { t:{ name:f.name.trim(), phone }, password: f.password || '(زي ما هي)' } : null);
-      }
-    }catch(e){ notify(e.message, {tone:'error'}); setBusy(false); }
-  }
-  async function remove(){
-    if(!(await askConfirm(`تمسح حساب ${t.name} خالص؟ بوستاته ورسايله في السوق هتتمسح. حساباته اللي على موبايله مش هتتمسح.`, { danger:true, typeToConfirm:'امسح', confirmText:'امسح الحساب' }))) return;
-    setBusy(true);
-    try{ await adminCall(sb, { action:'delete', id:t.id }); notify('الحساب اتمسح'); onSaved(null); }
-    catch(e){ notify(e.message, {tone:'error'}); setBusy(false); }
-  }
-  const toggle = (on, onClick, label, sub, danger) => (
-    <button type="button" onClick={onClick} className="w-full flex items-center justify-between gap-3 py-2 text-right">
-      <span><span className="block text-sm font-bold text-ink/80">{label}</span><span className="block text-xs text-ink/50">{sub}</span></span>
-      <span className={`w-12 h-7 rounded-full p-1 flex shrink-0 transition ${on ? 'justify-end '+(danger?'bg-rust':'bg-leaf-mid') : 'justify-start bg-ink/15'}`}><span className="w-5 h-5 rounded-full bg-white shadow"/></span>
-    </button>
-  );
-  return (
-    <Sheet title={t.isNew ? 'تاجر جديد' : (t.name || 'تعديل الحساب')} onClose={onClose}
-      footer={<div className="flex gap-2">
-        <button data-enter onClick={save} disabled={busy} className="flex-1 bg-leaf-deep text-cream font-bold py-3 rounded-xl disabled:opacity-60">{busy ? 'لحظة...' : t.isNew ? 'اعمل الحساب' : 'حفظ'}</button>
-        {!t.isNew && !self && <button onClick={remove} disabled={busy} className="px-4 rounded-xl border border-rust/40 text-rust font-bold" aria-label="امسح الحساب"><Icon name="trash" className="w-5 h-5"/></button>}
-      </div>}>
-      <label className="block"><span className="text-sm font-bold text-ink/75">الاسم</span><input className={accInp} value={f.name} onChange={e=>set('name', e.target.value)} placeholder="مثلاً: نوالة الحاج أحمد"/></label>
-      <label className="block"><span className="text-sm font-bold text-ink/75">رقم الموبايل</span><input className={accInp+' num text-left'} dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" value={f.phone} onChange={e=>set('phone', e.target.value)}/><span className="block text-xs text-ink/50 mt-1">ده اللي بيدخل بيه</span></label>
-      <div><span className="text-sm font-bold text-ink/75">شغله</span>
-        <div className="grid grid-cols-4 gap-2 mt-1">{MARKET_KINDS.map(k=>(
-          <button type="button" key={k} onClick={()=>set('kind', k)} className={`py-2 rounded-xl text-sm font-bold border ${f.kind===k?'bg-leaf-deep text-cream border-leaf-deep':'border-leaf-line/60 text-ink/70'}`}>{k}</button>
-        ))}</div>
-      </div>
-      <label className="block"><span className="text-sm font-bold text-ink/75">{t.isNew ? 'كلمة السر' : 'كلمة سر جديدة'}</span>
-        <div className="flex gap-2"><input className={accInp+' num text-left'} dir="ltr" value={f.password} onChange={e=>set('password', e.target.value)} placeholder={t.isNew ? '' : 'سيبها فاضية لو مش هتغيرها'}/><button type="button" onClick={()=>set('password', makePassword())} className="mt-1 px-3 rounded-xl border border-leaf-line/60 text-sm font-bold text-leaf-mid whitespace-nowrap">اعمل واحدة</button></div>
-      </label>
-      {!t.isNew && !self && <div className="border-t border-leaf-line/20 pt-2">
-        {toggle(f.active, ()=>set('active', !f.active), 'الحساب شغال', f.active ? 'يقدر يفتح البرنامج والسوق' : 'مش هيقدر يفتح البرنامج')}
-        {toggle(f.banned, ()=>set('banned', !f.banned), 'ممنوع من النشر في السوق', 'يفتح البرنامج عادي بس مايقدرش ينشر أو يراسل', true)}
-      </div>}
-    </Sheet>
-  );
-}
-
 function App(){
   const acc = React.useContext(AccountCtx);
   const [user,setUser] = useState(null);
@@ -5518,7 +5346,6 @@ function App(){
   else if(page==='equipment') content = <EquipmentPage/>;
   else if(page==='pricing') content = <PricingPage {...props}/>;
   else if(page==='market') content = <MarketPage/>;
-  else if(page==='admin' && acc.profile.is_admin) content = <AdminPage/>;
   else if(page==='principles') content = <PrinciplesPage/>;
   else if(page==='settings') content = <SettingsPage db={db} user={user} setUser={setUser}/>;
   const hasPin = !!localStorage.getItem('nawalty_pin');

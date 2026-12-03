@@ -27,11 +27,22 @@ Deno.serve(async (req) => {
       if (error) throw error;
       const { data: profiles } = await admin.from('profiles').select('*').order('created_at', { ascending: false });
       const seen = Object.fromEntries(data.users.map((u) => [u.id, u.last_sign_in_at]));
-      const [{ count: posts }, { count: messages }] = await Promise.all([
+      // النشاط بتاع آخر ١٢٠ يوم: مين وإمتى بس، من غير نص الرسايل
+      const since = new Date(Date.now() - 120 * 864e5).toISOString();
+      const [{ count: posts }, { count: messages }, { count: comments }, p, c, m, l] = await Promise.all([
         admin.from('posts').select('id', { count: 'exact', head: true }),
         admin.from('messages').select('id', { count: 'exact', head: true }),
+        admin.from('comments').select('id', { count: 'exact', head: true }),
+        admin.from('posts').select('author,type,created_at').gte('created_at', since).limit(20000),
+        admin.from('comments').select('author,created_at').gte('created_at', since).limit(20000),
+        admin.from('messages').select('sender,recipient,created_at').gte('created_at', since).limit(50000),
+        admin.from('likes').select('user_id,created_at').gte('created_at', since).limit(50000),
       ]);
-      return json({ traders: (profiles || []).map((p) => ({ ...p, last_sign_in_at: seen[p.id] || null })), posts, messages });
+      return json({
+        traders: (profiles || []).map((x) => ({ ...x, last_sign_in_at: seen[x.id] || null })),
+        posts, messages, comments,
+        activity: { posts: p.data || [], comments: c.data || [], messages: m.data || [], likes: l.data || [] },
+      });
     }
     if (b.action === 'create') {
       const name = String(b.name || '').trim();

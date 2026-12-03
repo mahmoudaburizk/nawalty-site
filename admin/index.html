@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لوحة التحكم | نوالتي</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#19432B">
+<link rel="icon" href="../icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Lalezar&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --deep:#19432B; --mid:#235C3B; --pale:#D9E8D7; --line:#C0D5BD; --cream:#E9EFE6; --paper:#F4F7F2;
+    --gold:#A57B36; --gold-dark:#8A652A; --gold-light:#EAD3A0; --ink:#14211A; --muted:#5B6B60; --rust:#C62828;
+    --card:#fff; --grid:#E4ECE2;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"IBM Plex Sans Arabic",sans-serif;background:var(--paper);color:var(--ink);-webkit-font-smoothing:antialiased;font-size:15px;line-height:1.6}
+  button,input,select{font:inherit;color:inherit}
+  button{cursor:pointer;border:0;background:none}
+  a{color:inherit;text-decoration:none}
+  .num{font-variant-numeric:tabular-nums}
+  .brand{font-family:Lalezar,sans-serif;font-weight:400}
+  .hidden{display:none!important}
+
+  /* top bar */
+  header{position:sticky;top:0;z-index:20;background:var(--deep);color:var(--cream)}
+  header .in{max-width:1280px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:14px}
+  header .logo{display:flex;align-items:center;gap:10px}
+  header .logo img{width:34px;height:34px}
+  header .logo b{font-size:26px;line-height:1}
+  header .logo span{font-size:13px;color:rgba(233,239,230,.7);border-right:1px solid rgba(233,239,230,.25);padding-right:10px}
+  header .sp{flex:1}
+  .hbtn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:12px;font-size:14px;font-weight:700;color:var(--cream);background:rgba(255,255,255,.08)}
+  .hbtn:hover{background:rgba(255,255,255,.15)}
+  .hbtn svg{width:18px;height:18px}
+  .who{font-size:13px;color:rgba(233,239,230,.75)}
+
+  main{max-width:1280px;margin:0 auto;padding:22px 20px 60px}
+  h2{font-size:17px;font-weight:700}
+  .sub{color:var(--muted);font-size:13px}
+  .card{background:var(--card);border:1px solid rgba(192,213,189,.45);border-radius:22px;padding:18px}
+  .row{display:grid;gap:14px}
+
+  /* KPIs */
+  .kpis{grid-template-columns:repeat(6,1fr);margin-bottom:14px}
+  .kpi{display:flex;flex-direction:column;gap:2px}
+  .kpi .v{font-size:30px;font-weight:700;line-height:1.15}
+  .kpi .l{font-size:13px;color:var(--muted)}
+  .kpi .h{font-size:12px;color:var(--mid);font-weight:700}
+  .kpi.alert .h{color:var(--gold-dark)}
+
+  .charts{grid-template-columns:1.3fr 1fr;margin-bottom:14px}
+  .three{grid-template-columns:1fr 1fr 1fr;margin-bottom:14px}
+  .chead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .chart{position:relative;width:100%}
+  .chart svg{display:block;width:100%;overflow:visible}
+  .chart .bar{fill:var(--mid)}
+  .chart .bar.now{fill:var(--deep)}
+  .chart .hit{fill:transparent}
+  .chart .hit:hover + .bar, .chart g:hover .bar{fill:var(--gold)}
+  .chart text{font-size:11px;fill:var(--muted);font-family:inherit}
+  .chart .gl{stroke:var(--grid);stroke-width:1}
+  .tip{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:var(--cream);font-size:12px;padding:7px 10px;border-radius:10px;line-height:1.5;white-space:nowrap;box-shadow:0 6px 20px rgba(0,0,0,.2)}
+  .tip b{font-size:13px}
+
+  /* horizontal bars */
+  .hb{display:flex;flex-direction:column;gap:10px}
+  .hb .it{display:grid;grid-template-columns:76px 1fr 38px;align-items:center;gap:10px;font-size:13px}
+  .hb .tr{height:10px;border-radius:6px;background:var(--cream);overflow:hidden}
+  .hb .fl{height:100%;border-radius:6px;background:var(--mid)}
+  .hb .n{font-weight:700;text-align:left}
+  .split{display:flex;gap:10px}
+  .split > div{flex:1;border-radius:16px;padding:12px;background:var(--cream)}
+  .split .v{font-size:26px;font-weight:700}
+  .top li{list-style:none;display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--grid);font-size:14px}
+  .top li:last-child{border:0}
+  .top .rk{width:22px;height:22px;border-radius:50%;background:var(--pale);color:var(--deep);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .top .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+  .top .ct{color:var(--muted);font-size:12px}
+
+  /* table */
+  .tbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+  .search{position:relative;flex:1;min-width:220px}
+  .search input{width:100%;border:1px solid var(--line);border-radius:999px;padding:9px 38px 9px 14px;background:#fff;outline:none}
+  .search input:focus{border-color:var(--mid);box-shadow:0 0 0 3px rgba(35,92,59,.12)}
+  .search svg{position:absolute;right:13px;top:50%;transform:translateY(-50%);width:17px;height:17px;color:var(--muted)}
+  .chip{padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:700;color:var(--muted)}
+  .chip.on{background:var(--deep);border-color:var(--deep);color:var(--cream)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 16px;border-radius:12px;font-weight:700;font-size:14px}
+  .btn svg{width:18px;height:18px}
+  .btn-main{background:var(--deep);color:var(--cream)}
+  .btn-main:hover{background:var(--mid)}
+  .btn-ghost{border:1px solid var(--line);background:#fff;color:var(--deep)}
+  .btn-danger{border:1px solid rgba(198,40,40,.35);color:var(--rust);background:#fff}
+  .btn:disabled{opacity:.55;cursor:default}
+  .tw{overflow-x:auto;border-radius:18px;border:1px solid rgba(192,213,189,.45);background:#fff}
+  table{width:100%;border-collapse:collapse;font-size:14px;min-width:860px}
+  th{text-align:right;font-size:12px;color:var(--muted);font-weight:700;padding:11px 14px;background:#FAFCF9;border-bottom:1px solid var(--grid);white-space:nowrap;user-select:none}
+  th[data-k]{cursor:pointer}
+  th[data-k]:hover{color:var(--deep)}
+  th .ar{font-size:10px;margin-right:3px}
+  td{padding:11px 14px;border-bottom:1px solid var(--grid);white-space:nowrap}
+  tbody tr{cursor:pointer}
+  tbody tr:hover{background:#F7FAF6}
+  tbody tr:last-child td{border-bottom:0}
+  .tn{display:flex;align-items:center;gap:10px}
+  .av{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex-shrink:0}
+  .tn b{display:block;line-height:1.3}
+  .tn small{display:block;color:var(--muted);font-size:12px;direction:ltr;text-align:right}
+  .pill{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px}
+  .p-ok{background:var(--pale);color:var(--deep)}
+  .p-off{background:rgba(198,40,40,.1);color:var(--rust)}
+  .p-warn{background:rgba(165,123,54,.15);color:var(--gold-dark)}
+  .p-adm{background:rgba(165,123,54,.15);color:var(--gold-dark)}
+  .muted{color:var(--muted)}
+  .empty{padding:36px;text-align:center;color:var(--muted)}
+
+  /* drawer */
+  .ov{position:fixed;inset:0;background:rgba(20,33,26,.35);z-index:40;backdrop-filter:blur(2px)}
+  .drawer{position:fixed;top:0;bottom:0;left:0;width:min(440px,100%);background:#fff;z-index:41;display:flex;flex-direction:column;box-shadow:12px 0 40px rgba(0,0,0,.15);animation:slide .25s cubic-bezier(.16,1,.3,1)}
+  @keyframes slide{from{transform:translateX(-30px);opacity:0}}
+  .dh{padding:18px 20px;border-bottom:1px solid var(--grid);display:flex;align-items:center;gap:12px}
+  .dh .x{margin-right:auto;width:36px;height:36px;border-radius:50%;font-size:22px;color:var(--muted)}
+  .dh .x:hover{background:var(--cream)}
+  .db{padding:18px 20px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:14px}
+  .df{padding:14px 20px;border-top:1px solid var(--grid);display:flex;gap:8px}
+  .df .btn-main{flex:1}
+  label.f{display:block;font-size:13px;font-weight:700;color:#3b4a40}
+  label.f input{display:block;width:100%;margin-top:5px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;outline:none;background:#fff}
+  label.f input:focus{border-color:var(--mid);box-shadow:0 0 0 3px rgba(35,92,59,.12)}
+  .ltr{direction:ltr;text-align:left}
+  .kinds{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:5px}
+  .kinds button{border:1px solid var(--line);border-radius:10px;padding:8px 0;font-weight:700;font-size:13px;color:var(--muted)}
+  .kinds button.on{background:var(--deep);border-color:var(--deep);color:var(--cream)}
+  .pw{display:flex;gap:6px}
+  .pw input{flex:1}
+  .pw button{margin-top:5px;white-space:nowrap}
+  .tg{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;width:100%;text-align:right}
+  .tg b{display:block;font-size:14px}
+  .tg small{display:block;color:var(--muted);font-size:12px}
+  .sw{width:46px;height:27px;border-radius:999px;background:#D5DCD4;padding:3px;display:flex;flex-shrink:0;transition:.2s}
+  .sw i{width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+  .sw.on{background:var(--mid);justify-content:flex-end}
+  .sw.on.red{background:var(--rust)}
+  .stats4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .stats4 div{background:var(--paper);border-radius:14px;padding:10px;text-align:center}
+  .stats4 b{display:block;font-size:20px}
+  .stats4 small{color:var(--muted);font-size:11px}
+  .contact{display:flex;gap:8px}
+  .contact a{flex:1}
+  .note{font-size:12px;color:var(--muted)}
+  .creds{background:var(--paper);border-radius:14px;padding:14px;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
+  .creds b{direction:ltr;text-align:left}
+
+  /* login */
+  .lw{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--cream)}
+  .lc{background:#fff;border-radius:26px;width:100%;max-width:380px;overflow:hidden;box-shadow:0 20px 50px rgba(25,67,43,.12)}
+  .lc .top{background:var(--deep);color:var(--cream);text-align:center;padding:28px 20px 22px}
+  .lc .top img{width:54px;height:54px;margin:0 auto}
+  .lc .top b{display:block;font-size:34px;margin-top:6px}
+  .lc form{padding:22px;display:flex;flex-direction:column;gap:12px}
+  .err{color:var(--rust);font-size:13px;font-weight:700}
+  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:60;background:var(--ink);color:var(--cream);padding:11px 18px;border-radius:14px;font-size:14px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .toast.bad{background:var(--rust)}
+  .loading{padding:80px 20px;text-align:center;color:var(--muted)}
+
+  @media (max-width:1100px){ .kpis{grid-template-columns:repeat(3,1fr)} .three{grid-template-columns:1fr 1fr} .three > :last-child{grid-column:1 / -1} }
+  @media (max-width:760px){
+    .kpis{grid-template-columns:repeat(2,1fr)} .charts,.three{grid-template-columns:1fr} .three > :last-child{grid-column:auto}
+    header .logo span,.who{display:none} main{padding:16px 12px 40px} .kpi .v{font-size:26px}
+    .hbtn .t{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="app"><div class="loading">لحظة...</div></div>
+<div id="tip" class="tip hidden"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+<script>
+// لوحة تحكم نوالتي: للمدير بس. الدخول نفسه بتاع البرنامج (نفس الجهاز = داخل على طول)
+const SB_URL = 'https://sapukyyfcxkkamjyaydf.supabase.co';
+const SB_KEY = 'sb_publishable_Jcx_UmRWHQNjm9WHLVkGBQ_wZPzyl0l';
+const APP_URL = '../';
+const sb = window.supabase.createClient(SB_URL, SB_KEY, { auth:{ persistSession:true, autoRefreshToken:true, storageKey:'souq_auth' } });
+const KINDS = ['تاجر','مصنع','جلاب','بائع'];
+const KIND_COLORS = { 'تاجر':['#EAF3DE','#27500A'], 'مصنع':['#EAF3DE','#27500A'], 'جلاب':['#FAEEDA','#633806'], 'بائع':['#E1F5EE','#085041'] };
+const DAY = 864e5;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => Number(n||0).toLocaleString('en-US');
+const phoneEmail = p => `t${p}@nawalty.app`;
+const normPhone = v => { let d = String(v||'').replace(/[٠-٩]/g, c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g,''); if(d.startsWith('20') && d.length===12) d='0'+d.slice(2); return d; };
+const okPhone = p => /^01\d{9}$/.test(p);
+const icon = {
+  refresh:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>',
+  out:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>',
+  app:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>',
+  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
+  dl:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+  trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+};
+
+function ago(iso){
+  if(!iso) return null;
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if(s < 3600) return 'من ساعة';
+  const h = Math.floor(s/3600); if(h < 24) return `من ${h} ساعة`;
+  const d = Math.floor(h/24); if(d === 1) return 'إمبارح'; if(d < 30) return `من ${d} يوم`;
+  return new Date(iso).toLocaleDateString('ar-EG-u-nu-latn', { day:'numeric', month:'short', year: d > 300 ? 'numeric' : undefined });
+}
+const dateShort = d => new Date(d).toLocaleDateString('ar-EG-u-nu-latn', { day:'numeric', month:'numeric' });
+function toast(msg, bad){ const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = msg; document.body.appendChild(t); setTimeout(()=>t.remove(), 3500); }
+function makePassword(){ const a = new Uint32Array(3); crypto.getRandomValues(a); const L = 'abcdefghjkmnpqrstuvwxyz'; return String(100000 + a[0] % 900000) + L[a[1] % L.length] + L[a[2] % L.length]; }
+async function call(body){
+  const { data, error } = await sb.functions.invoke('admin-users', { body });
+  if(error){ let m = error.message; try{ const j = await error.context.json(); if(j && j.error) m = j.error; }catch(e){} throw new Error(m); }
+  return data;
+}
+
+/* ---------- الحالة ---------- */
+const S = { me:null, data:null, q:'', filter:'all', sort:{ k:'last', dir:-1 }, open:null };
+
+async function start(){
+  const { data:{ session } } = await sb.auth.getSession();
+  if(!session || session.user.is_anonymous) return renderLogin();
+  const { data:me } = await sb.from('profiles').select('id,name,is_admin,active').eq('id', session.user.id).maybeSingle();
+  if(!me || !me.is_admin) return renderLogin('الحساب ده مش حساب المدير');
+  S.me = me;
+  renderShell();
+  await load();
+}
+async function load(){
+  $('#body').innerHTML = '<div class="loading">بيجيب البيانات...</div>';
+  try{ S.data = await call({ action:'list' }); renderBody(); }
+  catch(e){ $('#body').innerHTML = `<div class="card empty">ماقدرناش نجيب البيانات: ${esc(e.message)}<br><br><button class="btn btn-ghost" onclick="load()">حاول تاني</button></div>`; }
+}
+
+/* ---------- الدخول ---------- */
+function renderLogin(err){
+  $('#app').innerHTML = `
+  <div class="lw"><div class="lc">
+    <div class="top"><img src="../icon.svg" alt=""><b class="brand">لوحة التحكم</b><div class="sub" style="color:rgba(233,239,230,.75)">نوالتي — للمدير بس</div></div>
+    <form id="lf">
+      <label class="f">رقم الموبايل<input id="lp" class="ltr num" inputmode="tel" autocomplete="username" placeholder="01xxxxxxxxx"></label>
+      <label class="f">كلمة السر<input id="lw" type="password" autocomplete="current-password"></label>
+      <div id="le" class="err">${err ? esc(err) : ''}</div>
+      <button class="btn btn-main" id="lb">دخول</button>
+      ${err ? '<button type="button" class="btn btn-ghost" id="lo">ادخل بحساب تاني</button>' : ''}
+      <a href="${APP_URL}" class="note" style="text-align:center">رجوع للبرنامج</a>
+    </form>
+  </div></div>`;
+  const lo = $('#lo'); if(lo) lo.onclick = async ()=>{ await sb.auth.signOut({ scope:'local' }); renderLogin(); };
+  $('#lf').onsubmit = async e => {
+    e.preventDefault();
+    const p = normPhone($('#lp').value), w = $('#lw').value;
+    if(!okPhone(p)) return $('#le').textContent = 'اكتب رقم الموبايل صح (١١ رقم يبدأ بـ 01)';
+    if(!w) return $('#le').textContent = 'اكتب كلمة السر';
+    $('#lb').disabled = true; $('#lb').textContent = 'لحظة...';
+    const { error } = await sb.auth.signInWithPassword({ email: phoneEmail(p), password: w });
+    if(error){ $('#lb').disabled = false; $('#lb').textContent = 'دخول'; $('#le').textContent = /Invalid login/i.test(error.message) ? 'الرقم أو كلمة السر غلط' : error.message; return; }
+    start();
+  };
+}
+
+/* ---------- الهيكل ---------- */
+function renderShell(){
+  $('#app').innerHTML = `
+  <header><div class="in">
+    <div class="logo"><img src="../icon.svg" alt=""><b class="brand">نوالتي</b><span>لوحة التحكم</span></div>
+    <div class="sp"></div>
+    <span class="who">${esc(S.me.name)}</span>
+    <button class="hbtn" id="hr" title="تحديث">${icon.refresh}<span class="t">تحديث</span></button>
+    <a class="hbtn" href="${APP_URL}">${icon.app}<span class="t">البرنامج</span></a>
+    <button class="hbtn" id="ho" title="خروج">${icon.out}<span class="t">خروج</span></button>
+  </div></header>
+  <main id="body"></main>`;
+  $('#hr').onclick = load;
+  $('#ho').onclick = async ()=>{ if(!confirm('تخرج من لوحة التحكم؟ هتخرج من البرنامج على الجهاز ده كمان.')) return; localStorage.removeItem('souq_profile'); await sb.auth.signOut({ scope:'local' }); renderLogin(); };
+}
+
+/* ---------- الحسابات ---------- */
+function compute(){
+  const d = S.data, a = d.activity || {};
+  const now = Date.now();
+  const traders = d.traders.map(t => ({ ...t, posts:0, comments:0, sent:0, likes:0, act30:0, lastAct:null }));
+  const byId = Object.fromEntries(traders.map(t => [t.id, t]));
+  const touch = (t, iso) => { if(!t) return; const ts = +new Date(iso); if(now - ts <= 30*DAY) t.act30++; if(!t.lastAct || ts > t.lastAct) t.lastAct = ts; };
+  (a.posts||[]).forEach(x => { const t = byId[x.author]; if(t){ t.posts++; touch(t, x.created_at); } });
+  (a.comments||[]).forEach(x => { const t = byId[x.author]; if(t){ t.comments++; touch(t, x.created_at); } });
+  (a.messages||[]).forEach(x => { const t = byId[x.sender]; if(t){ t.sent++; touch(t, x.created_at); } });
+  (a.likes||[]).forEach(x => { const t = byId[x.user_id]; if(t){ t.likes++; touch(t, x.created_at); } });
+  const members = traders.filter(t => !t.is_admin);
+  const seen7 = members.filter(t => t.last_sign_in_at && now - new Date(t.last_sign_in_at) <= 7*DAY).length;
+  const never = members.filter(t => !t.last_sign_in_at).length;
+
+  // حسابات جديدة كل أسبوع (آخر ١٢ أسبوع)
+  const weekStart = ts => { const x = new Date(ts); x.setHours(0,0,0,0); x.setDate(x.getDate() - ((x.getDay() + 1) % 7)); return +x; }; // الأسبوع بيبدأ السبت
+  const w0 = weekStart(now);
+  const weeks = Array.from({ length:12 }, (_, i) => ({ start: w0 - (11 - i) * 7 * DAY, n:0 }));
+  members.forEach(t => { const ws = weekStart(t.created_at); const w = weeks.find(x => x.start === ws); if(w) w.n++; });
+  weeks.forEach(w => { w.label = dateShort(w.start); w.tip = `أسبوع ${dateShort(w.start)}`; });
+
+  // نشاط السوق كل يوم (آخر ٣٠ يوم)
+  const d0 = new Date(); d0.setHours(0,0,0,0);
+  const days = Array.from({ length:30 }, (_, i) => ({ start: +d0 - (29 - i) * DAY, posts:0, comments:0, messages:0, likes:0 }));
+  const put = (iso, k) => { const x = new Date(iso); x.setHours(0,0,0,0); const day = days.find(y => y.start === +x); if(day) day[k]++; };
+  (a.posts||[]).forEach(x => put(x.created_at, 'posts'));
+  (a.comments||[]).forEach(x => put(x.created_at, 'comments'));
+  (a.messages||[]).forEach(x => put(x.created_at, 'messages'));
+  (a.likes||[]).forEach(x => put(x.created_at, 'likes'));
+  days.forEach(x => { x.n = x.posts + x.comments + x.messages + x.likes; x.label = dateShort(x.start); });
+
+  const offers = (a.posts||[]).filter(p => p.type === 'offer').length;
+  const requests = (a.posts||[]).filter(p => p.type === 'request').length;
+  const kinds = KINDS.map(k => ({ k, n: members.filter(t => (t.kind||'تاجر') === k).length }));
+  const status = [
+    { k:'شغالين', n: members.filter(t => t.active && !t.banned).length },
+    { k:'ممنوعين من السوق', n: members.filter(t => t.active && t.banned).length },
+    { k:'موقوفين', n: members.filter(t => !t.active).length },
+  ];
+  const top = members.filter(t => t.act30 > 0).sort((x, y) => y.act30 - x.act30).slice(0, 6);
+  return { traders, members, seen7, never, weeks, days, offers, requests, kinds, status, top };
+}
+
+/* ---------- الرسوم ---------- */
+// أعمدة رأسية بسيطة. الأقدم على اليمين والأحدث على الشمال (نفس اتجاه القراية)
+function bars(id, items, opts){
+  const W = 600, H = opts.h || 170, pb = 22, pt = 8;
+  const max = Math.max(1, ...items.map(x => x.n));
+  const step = niceStep(max), top = Math.ceil(max / step) * step;
+  const n = items.length, gap = n > 20 ? 3 : 8, bw = (W - gap * (n - 1)) / n;
+  const y = v => pt + (H - pt - pb) * (1 - v / top);
+  let g = '';
+  for(let v = 0; v <= top; v += step) g += `<line class="gl" x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${W + 6}" y="${y(v) + 4}" text-anchor="start">${v}</text>`;
+  items.forEach((it, i) => {
+    const x = W - (i + 1) * bw - i * gap;
+    const hgt = Math.max(it.n ? 3 : 0, y(0) - y(it.n));
+    const r = Math.min(4, bw / 2, hgt);
+    const yy = y(0) - hgt;
+    const path = hgt ? `M${x},${y(0)} V${yy + r} Q${x},${yy} ${x + r},${yy} H${x + bw - r} Q${x + bw},${yy} ${x + bw},${yy + r} V${y(0)} Z` : '';
+    const lab = (opts.every ? i % opts.every === (n - 1) % opts.every : true) ? `<text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${esc(it.label)}</text>` : '';
+    g += `<g data-i="${i}"><rect class="hit" x="${x - gap / 2}" y="0" width="${bw + gap}" height="${H - pb}"/>${path ? `<path class="bar${i === n - 1 ? ' now' : ''}" d="${path}"/>` : ''}${lab}</g>`;
+  });
+  const el = document.getElementById(id);
+  el.innerHTML = `<svg viewBox="-4 0 ${W + 34} ${H}" role="img" aria-label="${esc(opts.aria)}">${g}</svg>`;
+  el.querySelectorAll('g[data-i]').forEach(node => {
+    const it = items[+node.dataset.i];
+    node.addEventListener('mousemove', e => showTip(e, opts.tip(it)));
+    node.addEventListener('mouseleave', hideTip);
+  });
+}
+function niceStep(max){ const raw = max / 4; const p = Math.pow(10, Math.floor(Math.log10(raw || 1))); const m = raw / p; return Math.max(1, (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p); }
+function showTip(e, html){ const t = $('#tip'); t.innerHTML = html; t.classList.remove('hidden'); const w = t.offsetWidth; t.style.left = Math.min(innerWidth - w - 8, Math.max(8, e.clientX - w / 2)) + 'px'; t.style.top = (e.clientY - t.offsetHeight - 12) + 'px'; }
+function hideTip(){ $('#tip').classList.add('hidden'); }
+function hbars(items){ const max = Math.max(1, ...items.map(x => x.n)); return `<div class="hb">${items.map(x => `<div class="it"><span>${esc(x.k)}</span><div class="tr"><div class="fl" style="width:${(x.n / max) * 100}%"></div></div><span class="n num">${fmt(x.n)}</span></div>`).join('')}</div>`; }
+
+/* ---------- الصفحة ---------- */
+function renderBody(){
+  const c = compute(); S.c = c;
+  const d = S.data;
+  const total30 = c.days.reduce((s, x) => s + x.n, 0);
+  $('#body').innerHTML = `
+  <div class="row kpis">
+    ${kpi('كل التجار', c.members.length, `${fmt(c.members.filter(t=>t.active).length)} شغالين`)}
+    ${kpi('دخلوا آخر ٧ أيام', c.seen7, c.members.length ? `${Math.round(c.seen7 / c.members.length * 100)}% من التجار` : '')}
+    ${kpi('عمرهم ما دخلوا', c.never, c.never ? 'ابعتلهم بيانات الدخول تاني' : 'كلهم دخلوا', c.never > 0)}
+    ${kpi('بوستات السوق', d.posts, `${fmt(c.offers)} عندي · ${fmt(c.requests)} مطلوب`)}
+    ${kpi('رسايل بين التجار', d.messages, 'من أول ما السوق اشتغل')}
+    ${kpi('تعليقات', d.comments, '')}
+  </div>
+  <div class="row charts">
+    <div class="card"><div class="chead"><h2>نشاط السوق كل يوم</h2><span class="sub">آخر ٣٠ يوم · ${fmt(total30)} حركة</span></div><div class="chart" id="ch-days"></div><p class="note" style="margin-top:6px">الحركة = بوست أو تعليق أو رسالة أو إعجاب</p></div>
+    <div class="card"><div class="chead"><h2>حسابات جديدة كل أسبوع</h2><span class="sub">آخر ١٢ أسبوع</span></div><div class="chart" id="ch-weeks"></div></div>
+  </div>
+  <div class="row three">
+    <div class="card"><div class="chead"><h2>التجار حسب الشغل</h2></div>${hbars(c.kinds)}</div>
+    <div class="card"><div class="chead"><h2>حالة الحسابات</h2></div>${hbars(c.status)}</div>
+    <div class="card"><div class="chead"><h2>الأنشط في السوق</h2><span class="sub">آخر ٣٠ يوم</span></div>
+      ${c.top.length ? `<ul class="top">${c.top.map((t, i) => `<li data-id="${t.id}" style="cursor:pointer"><span class="rk num">${i + 1}</span><span class="nm">${esc(t.name || 'من غير اسم')}</span><span class="ct num">${fmt(t.act30)} حركة</span></li>`).join('')}</ul>` : '<div class="empty" style="padding:20px">لسه مفيش نشاط</div>'}
+    </div>
+  </div>
+  <div class="card" style="padding:14px">
+    <div class="chead" style="padding:4px 4px 0"><h2>التجار</h2><span class="sub" id="cnt"></span></div>
+    <div class="tbar">
+      <div class="search">${icon.search}<input id="q" placeholder="دوّر بالاسم أو الرقم" value="${esc(S.q)}"></div>
+      ${[['all','الكل'],['active','شغالين'],['stopped','موقوفين'],['never','ما دخلوش'],['quiet','مش نشطين']].map(([k, l]) => `<button class="chip${S.filter === k ? ' on' : ''}" data-f="${k}">${l}</button>`).join('')}
+      <button class="btn btn-ghost" id="csv" title="نزّل الجدول Excel">${icon.dl}<span>Excel</span></button>
+      <button class="btn btn-main" id="add">${icon.plus}تاجر جديد</button>
+    </div>
+    <div class="tw"><table><thead><tr>
+      ${th('name','التاجر')}${th('kind','الشغل')}${th('status','الحالة')}${th('last','آخر دخول')}${th('created','اتعمل')}${th('posts','بوستات')}${th('sent','رسايل')}${th('comments','تعليقات')}${th('act30','نشاط ٣٠ يوم')}
+    </tr></thead><tbody id="tb"></tbody></table></div>
+  </div>`;
+  bars('ch-days', c.days, { h:180, every:5, aria:'نشاط السوق كل يوم', tip: x => `<b>${x.label}</b><br>${x.posts} بوست · ${x.comments} تعليق<br>${x.messages} رسالة · ${x.likes} إعجاب` });
+  bars('ch-weeks', c.weeks, { h:180, every:2, aria:'حسابات جديدة كل أسبوع', tip: x => `<b>${x.tip}</b><br>${x.n} حساب جديد` });
+  $('#q').oninput = e => { S.q = e.target.value; renderTable(); };
+  document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.filter = b.dataset.f; document.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === b)); renderTable(); });
+  document.querySelectorAll('th[data-k]').forEach(h => h.onclick = () => { const k = h.dataset.k; S.sort = { k, dir: S.sort.k === k ? -S.sort.dir : (k === 'name' || k === 'kind' ? 1 : -1) }; renderBody(); });
+  document.querySelectorAll('.top li').forEach(li => li.onclick = () => openTrader(li.dataset.id));
+  $('#add').onclick = () => openTrader(null);
+  $('#csv').onclick = exportCsv;
+  renderTable();
+}
+function kpi(l, v, h, alert){ return `<div class="card kpi${alert ? ' alert' : ''}"><span class="l">${l}</span><span class="v num">${fmt(v)}</span><span class="h">${h || '&nbsp;'}</span></div>`; }
+function th(k, l){ const on = S.sort.k === k; return `<th data-k="${k}">${l}${on ? `<span class="ar">${S.sort.dir > 0 ? '▲' : '▼'}</span>` : ''}</th>`; }
+const statusOf = t => !t.active ? ['موقوف','p-off'] : t.banned ? ['ممنوع من السوق','p-warn'] : ['شغال','p-ok'];
+function rows(){
+  const now = Date.now(), q = S.q.trim(), qp = normPhone(q);
+  let list = S.c.traders.filter(t => {
+    if(q && !((t.name||'').includes(q) || (qp && (t.phone||'').includes(qp)))) return false;
+    if(S.filter === 'active') return t.active;
+    if(S.filter === 'stopped') return !t.active;
+    if(S.filter === 'never') return !t.last_sign_in_at && !t.is_admin;
+    if(S.filter === 'quiet') return t.active && !t.is_admin && (!t.last_sign_in_at || now - new Date(t.last_sign_in_at) > 14 * DAY);
+    return true;
+  });
+  const val = { name:t=>t.name||'', kind:t=>t.kind||'', status:t=>(t.active?2:0)+(t.banned?0:1), last:t=>t.last_sign_in_at?+new Date(t.last_sign_in_at):0, created:t=>+new Date(t.created_at), posts:t=>t.posts, sent:t=>t.sent, comments:t=>t.comments, act30:t=>t.act30 }[S.sort.k];
+  list.sort((a, b) => { const x = val(a), y = val(b); return (typeof x === 'string' ? x.localeCompare(y, 'ar') : x - y) * S.sort.dir; });
+  return list;
+}
+function renderTable(){
+  const list = rows();
+  $('#cnt').textContent = `${fmt(list.length)} من ${fmt(S.c.traders.length)}`;
+  $('#tb').innerHTML = list.length ? list.map(t => {
+    const [sl, sc] = statusOf(t); const [bg, fg] = KIND_COLORS[t.kind] || KIND_COLORS['تاجر'];
+    return `<tr data-id="${t.id}">
+      <td><div class="tn"><span class="av" style="background:${bg};color:${fg}">${esc((t.name||'؟').trim().charAt(0))}</span><div><b>${esc(t.name || 'من غير اسم')} ${t.is_admin ? '<span class="pill p-adm">المدير</span>' : ''}</b><small class="num">${esc(t.phone)}</small></div></div></td>
+      <td>${esc(t.kind)}</td>
+      <td><span class="pill ${sc}">${sl}</span></td>
+      <td>${t.last_sign_in_at ? esc(ago(t.last_sign_in_at)) : '<span class="pill p-warn">ما دخلش</span>'}</td>
+      <td class="muted">${esc(ago(t.created_at))}</td>
+      <td class="num">${fmt(t.posts)}</td><td class="num">${fmt(t.sent)}</td><td class="num">${fmt(t.comments)}</td>
+      <td class="num"><b>${fmt(t.act30)}</b></td>
+    </tr>`;
+  }).join('') : `<tr><td colspan="9" class="empty">${S.c.traders.length <= 1 ? 'لسه مضفتش تجار — دوس «تاجر جديد».' : 'مفيش نتايج'}</td></tr>`;
+  document.querySelectorAll('#tb tr[data-id]').forEach(r => r.onclick = () => openTrader(r.dataset.id));
+}
+function exportCsv(){
+  const head = ['الاسم','الموبايل','الشغل','الحالة','آخر دخول','اتعمل','بوستات','رسايل','تعليقات','نشاط 30 يوم'];
+  const lines = rows().map(t => [t.name, t.phone, t.kind, statusOf(t)[0], t.last_sign_in_at ? new Date(t.last_sign_in_at).toLocaleString('en-GB') : '', new Date(t.created_at).toLocaleDateString('en-GB'), t.posts, t.sent, t.comments, t.act30]);
+  const csv = '﻿' + [head, ...lines].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' })); a.download = `تجار-نوالتي-${new Date().toISOString().slice(0,10)}.csv`; a.click(); URL.revokeObjectURL(a.href);
+}
+
+/* ---------- درج التاجر ---------- */
+function openTrader(id){
+  const t = id ? S.c.traders.find(x => x.id === id) : null;
+  const isNew = !t, self = t && t.id === S.me.id;
+  const f = { name: t?.name || '', phone: t?.phone || '', kind: t?.kind || 'تاجر', password: isNew ? makePassword() : '', active: t ? t.active : true, banned: t ? !!t.banned : false };
+  const ov = document.createElement('div'); ov.className = 'ov';
+  const dr = document.createElement('aside'); dr.className = 'drawer'; dr.setAttribute('role', 'dialog');
+  const close = () => { ov.remove(); dr.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = e => { if(e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  ov.onclick = close;
+  const [bg, fg] = KIND_COLORS[f.kind] || KIND_COLORS['تاجر'];
+  const wa = t && t.phone ? `https://wa.me/2${t.phone}` : null;
+  dr.innerHTML = `
+    <div class="dh">
+      ${t ? `<span class="av" style="background:${bg};color:${fg};width:44px;height:44px;font-size:18px">${esc((t.name||'؟').trim().charAt(0))}</span>` : ''}
+      <div><h2>${isNew ? 'تاجر جديد' : esc(t.name || 'من غير اسم')}</h2>${t ? `<div class="sub">اتعمل ${esc(ago(t.created_at))} · ${t.last_sign_in_at ? 'آخر دخول ' + esc(ago(t.last_sign_in_at)) : 'لسه ما دخلش'}</div>` : '<div class="sub">هيدخل بالرقم وكلمة السر دول</div>'}</div>
+      <button class="x" aria-label="قفل">×</button>
+    </div>
+    <div class="db">
+      ${t ? `<div class="stats4"><div><b class="num">${fmt(t.posts)}</b><small>بوستات</small></div><div><b class="num">${fmt(t.sent)}</b><small>رسايل</small></div><div><b class="num">${fmt(t.comments)}</b><small>تعليقات</small></div><div><b class="num">${fmt(t.act30)}</b><small>نشاط ٣٠ يوم</small></div></div>
+        <div class="contact"><a class="btn btn-ghost" href="tel:${esc(t.phone)}">اتصل</a>${wa ? `<a class="btn btn-ghost" href="${wa}" target="_blank" rel="noopener">واتساب</a>` : ''}</div>` : ''}
+      <label class="f">الاسم<input id="fn" value="${esc(f.name)}" placeholder="مثلاً: نوالة الحاج أحمد"></label>
+      <label class="f">رقم الموبايل<input id="fp" class="ltr num" inputmode="tel" value="${esc(f.phone)}" placeholder="01xxxxxxxxx"><span class="note">ده اللي بيدخل بيه</span></label>
+      <div><span class="f" style="display:block;font-size:13px;font-weight:700">شغله</span><div class="kinds">${KINDS.map(k => `<button type="button" data-k="${k}" class="${f.kind === k ? 'on' : ''}">${k}</button>`).join('')}</div></div>
+      <label class="f">${isNew ? 'كلمة السر' : 'كلمة سر جديدة'}<div class="pw"><input id="fw" class="ltr num" value="${esc(f.password)}" placeholder="${isNew ? '' : 'سيبها فاضية لو مش هتغيرها'}"><button type="button" class="btn btn-ghost" id="gen">اعمل واحدة</button></div></label>
+      ${t && !self ? `<div style="border-top:1px solid var(--grid);padding-top:6px">
+        <button type="button" class="tg" id="ta"><span><b>الحساب شغال</b><small id="tas"></small></span><span class="sw" id="tasw"><i></i></span></button>
+        <button type="button" class="tg" id="tb2"><span><b>ممنوع من النشر في السوق</b><small>يفتح البرنامج عادي بس مايقدرش ينشر أو يراسل</small></span><span class="sw red" id="tbsw"><i></i></span></button>
+      </div>` : ''}
+      ${self ? '<p class="note">ده حسابك انت — مينفعش توقفه أو تمسحه.</p>' : ''}
+    </div>
+    <div class="df">
+      <button class="btn btn-main" id="sv">${isNew ? 'اعمل الحساب' : 'حفظ'}</button>
+      ${t && !self ? `<button class="btn btn-danger" id="del" title="امسح الحساب">${icon.trash}</button>` : ''}
+    </div>`;
+  document.body.append(ov, dr);
+  dr.querySelector('.x').onclick = close;
+  dr.querySelectorAll('.kinds button').forEach(b => b.onclick = () => { f.kind = b.dataset.k; dr.querySelectorAll('.kinds button').forEach(x => x.classList.toggle('on', x === b)); });
+  dr.querySelector('#gen').onclick = () => { dr.querySelector('#fw').value = makePassword(); };
+  const paint = () => {
+    const a = dr.querySelector('#tasw'), b = dr.querySelector('#tbsw');
+    if(a){ a.classList.toggle('on', f.active); dr.querySelector('#tas').textContent = f.active ? 'يقدر يفتح البرنامج والسوق' : 'مش هيقدر يفتح البرنامج'; }
+    if(b) b.classList.toggle('on', f.banned);
+  };
+  if(dr.querySelector('#ta')){ dr.querySelector('#ta').onclick = () => { f.active = !f.active; paint(); }; dr.querySelector('#tb2').onclick = () => { f.banned = !f.banned; paint(); }; paint(); }
+  setTimeout(() => dr.querySelector('#fn').focus(), 50);
+
+  const sv = dr.querySelector('#sv');
+  sv.onclick = async () => {
+    const name = dr.querySelector('#fn').value.trim(), phone = normPhone(dr.querySelector('#fp').value), password = dr.querySelector('#fw').value.trim();
+    if(name.length < 2) return toast('اكتب اسم التاجر', true);
+    if(!okPhone(phone)) return toast('رقم الموبايل لازم ١١ رقم ويبدأ بـ 01', true);
+    if((isNew || password) && password.length < 6) return toast('كلمة السر لازم ٦ حروف أو أرقام على الأقل', true);
+    sv.disabled = true; sv.textContent = 'لحظة...';
+    try{
+      if(isNew){
+        await call({ action:'create', name, phone, kind:f.kind, password });
+        close(); showCreds({ name, phone }, password, true);
+      } else {
+        const body = { action:'update', id:t.id };
+        if(name !== t.name) body.name = name;
+        if(phone !== t.phone) body.phone = phone;
+        if(f.kind !== t.kind) body.kind = f.kind;
+        if(password) body.password = password;
+        if(!self && f.active !== t.active) body.active = f.active;
+        if(!self && f.banned !== !!t.banned) body.banned = f.banned;
+        if(Object.keys(body).length > 2) await call(body);
+        close(); toast('اتحفظ');
+        if(password || body.phone) showCreds({ name, phone }, password || null, false);
+      }
+      load();
+    }catch(e){ toast(e.message, true); sv.disabled = false; sv.textContent = isNew ? 'اعمل الحساب' : 'حفظ'; }
+  };
+  const del = dr.querySelector('#del');
+  if(del) del.onclick = async () => {
+    const w = prompt(`هتمسح حساب «${t.name}» خالص، وبوستاته ورسايله في السوق هتتمسح.\nحساباته اللي على موبايله مش هتتمسح.\n\nاكتب «امسح» للتأكيد:`);
+    if(w === null) return; if(w.trim() !== 'امسح') return toast('ماتمسحش — لازم تكتب «امسح»', true);
+    del.disabled = true;
+    try{ await call({ action:'delete', id:t.id }); close(); toast('الحساب اتمسح'); load(); }
+    catch(e){ toast(e.message, true); del.disabled = false; }
+  };
+}
+function showCreds(t, password, isNew){
+  const ov = document.createElement('div'); ov.className = 'ov';
+  const dr = document.createElement('aside'); dr.className = 'drawer';
+  const link = new URL(APP_URL, location.href).href;
+  const msg = `أهلاً ${t.name}، ده حسابك على نوالتي:\nالرابط: ${link}\nرقم الموبايل: ${t.phone}${password ? `\nكلمة السر: ${password}` : ''}\nبتدخل مرة واحدة بس والموبايل هيفتكرك.`;
+  dr.innerHTML = `
+    <div class="dh"><div><h2>${isNew ? 'الحساب اتعمل' : 'بيانات الدخول اتغيرت'}</h2><div class="sub">ابعتها للتاجر عشان يدخل</div></div><button class="x" aria-label="قفل">×</button></div>
+    <div class="db">
+      <div class="creds"><span class="muted">الاسم</span><b style="direction:rtl;text-align:right">${esc(t.name)}</b><span class="muted">رقم الموبايل</span><b class="num">${esc(t.phone)}</b>${password ? `<span class="muted">كلمة السر</span><b class="num">${esc(password)}</b>` : ''}</div>
+      ${password ? '<p class="note">كلمة السر مش هتظهر تاني بعد ما تقفل، بس تقدر تعمل واحدة جديدة في أي وقت.</p>' : ''}
+    </div>
+    <div class="df"><a class="btn btn-main" href="https://wa.me/2${esc(t.phone)}" target="_blank" rel="noopener" id="wa">افتح واتساب التاجر</a><button class="btn btn-ghost" id="cp">انسخ الرسالة</button></div>`;
+  const close = () => { ov.remove(); dr.remove(); };
+  ov.onclick = close; document.body.append(ov, dr);
+  dr.querySelector('.x').onclick = close;
+  const copy = async () => { try{ await navigator.clipboard.writeText(msg); toast('اتنسخت — الصقها في الشات'); return true; }catch(e){ toast('ماقدرناش ننسخ — اكتبها بنفسك', true); return false; } };
+  dr.querySelector('#cp').onclick = copy;
+  dr.querySelector('#wa').onclick = () => { copy(); };
+}
+
+start();
+</script>
+</body>
+</html>
