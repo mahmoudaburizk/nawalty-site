@@ -1408,7 +1408,66 @@ const NAV = [
   {key:'settings', label:'الإعدادات والنسخ الاحتياطي', icon:'gear'},
 ];
 
+/* ---------- تثبيت التطبيق على الموبايل ---------- */
+let INSTALL_EVT = null;
+window.addEventListener('beforeinstallprompt', e=>{ e.preventDefault(); INSTALL_EVT = e; window.dispatchEvent(new Event('nawalty-install')); });
+window.addEventListener('appinstalled', ()=>{ INSTALL_EVT = null; window.dispatchEvent(new Event('nawalty-install')); });
+const isStandalone = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+const isIOS = () => !/Android/i.test(navigator.userAgent) && (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints > 1));
+const isMobileUA = () => isIOS() || /Android/i.test(navigator.userAgent);
+function useInstall(){
+  const [, force] = useState(0);
+  useEffect(()=>{ const f = ()=>force(n=>n+1); window.addEventListener('nawalty-install', f); return ()=>window.removeEventListener('nawalty-install', f); }, []);
+  const can = !isStandalone() && (!!INSTALL_EVT || isMobileUA());
+  async function install(){
+    if(INSTALL_EVT){ const e = INSTALL_EVT; e.prompt(); const r = await e.userChoice.catch(()=>null); if(r && r.outcome==='accepted'){ INSTALL_EVT = null; force(n=>n+1); } return; }
+    window.dispatchEvent(new Event('nawalty-install-help'));
+  }
+  return { can, install };
+}
+// شرح التثبيت (آيفون، أو أندرويد لو المتصفح ماعرضش التثبيت لوحده)
+function InstallHelpHost(){
+  const [help,setHelp] = useState(false);
+  useEffect(()=>{ const f = ()=>setHelp(true); window.addEventListener('nawalty-install-help', f); return ()=>window.removeEventListener('nawalty-install-help', f); }, []);
+  const sheet = help && (
+    <Sheet title="ثبّت نوالتي على موبايلك" onClose={()=>setHelp(false)} footer={<button onClick={()=>setHelp(false)} className="w-full bg-leaf-deep text-cream font-bold py-3 rounded-xl">تمام</button>}>
+      {isIOS() ? (
+        <ol className="space-y-3 text-[15px] text-ink/85 leading-relaxed list-decimal pr-5">
+          <li>افتح الموقع من <b>Safari</b>.</li>
+          <li>دوس زرار المشاركة <span className="inline-flex align-middle w-7 h-7 rounded-lg bg-cream items-center justify-center"><svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 3v12M8 7l4-4 4 4M5 12v7h14v-7"/></svg></span> اللي تحت.</li>
+          <li>انزل واختار <b>«إضافة إلى الشاشة الرئيسية»</b>.</li>
+          <li>دوس <b>«إضافة»</b> — هتلاقي أيقونة نوالتي على الشاشة.</li>
+        </ol>
+      ) : (
+        <ol className="space-y-3 text-[15px] text-ink/85 leading-relaxed list-decimal pr-5">
+          <li>افتح الموقع من <b>Chrome</b>.</li>
+          <li>دوس على التلات نقط <b>⋮</b> فوق.</li>
+          <li>اختار <b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b>.</li>
+          <li>هتلاقي أيقونة نوالتي على الشاشة، ويفتح زي أي تطبيق حتى من غير نت.</li>
+        </ol>
+      )}
+    </Sheet>
+  );
+  return sheet || null;
+}
+// شريط صغير مرة واحدة على الموبايل: «ثبّت التطبيق»
+function InstallBanner(){
+  const ins = useInstall();
+  const [off,setOff] = useState(()=>localStorage.getItem('nawalty_install_off')==='1');
+  if(!ins.can || off || !isMobileUA()) return null;
+  return (
+    <div className="bg-leaf-pale text-leaf-deep text-sm px-4 py-2 flex items-center justify-between gap-3">
+      <span className="font-bold">ثبّت نوالتي على موبايلك — يفتح أسرع وشغال من غير نت</span>
+      <div className="flex gap-2 shrink-0">
+        <button onClick={ins.install} className="bg-leaf-deep text-cream font-bold px-3 py-1.5 rounded-lg text-xs">ثبّت</button>
+        <button onClick={()=>{ localStorage.setItem('nawalty_install_off','1'); setOff(true); }} className="text-leaf-deep/70 text-xs px-1" aria-label="اقفل">×</button>
+      </div>
+    </div>
+  );
+}
+
 function Sidebar({page,setPage,user,onLock,onLogout,mobileOpen,setMobileOpen}){
+  const ins = useInstall();
   const acc = React.useContext(AccountCtx);
   return (
     <>
@@ -1432,6 +1491,7 @@ function Sidebar({page,setPage,user,onLock,onLogout,mobileOpen,setMobileOpen}){
         ))}
       </nav>
       <div className="shrink-0 border-t border-cream/10 p-3">
+        {ins.can && <button onClick={()=>{ setMobileOpen && setMobileOpen(false); ins.install(); }} className="flex w-full items-center gap-3 px-5 py-3.5 text-cream hover:bg-white/5 rounded-xl font-bold"><Icon name="download" className="w-5 h-5"/> ثبّت التطبيق</button>}
         {onLock && <button onClick={onLock} className="flex w-full items-center gap-3 px-5 py-3.5 text-cream/80 hover:text-cream hover:bg-white/5 rounded-xl"><Icon name="lock" className="w-5 h-5"/> قفل التطبيق</button>}
         {onLogout && <button onClick={onLogout} className="flex w-full items-center gap-3 px-5 py-3.5 text-cream/80 hover:text-cream hover:bg-white/5 rounded-xl"><Icon name="logout" className="w-5 h-5"/> تسجيل الخروج</button>}
         <a href="tel:+201220645698" className="flex items-center gap-3 mx-1 mt-1 rounded-2xl bg-white/[.06] hover:bg-white/10 px-4 py-3">
@@ -1490,6 +1550,7 @@ function Topbar({title, setMobileOpen, setPage}){
           <button onClick={()=>setPage('settings')} className="bg-cream text-ink font-bold px-3 py-1 rounded-lg text-xs whitespace-nowrap">امسحها</button>
         </div>
       )}
+      <InstallBanner/>
       {remind && (
         <div className="bg-gold text-white text-sm px-4 py-2 flex items-center justify-between gap-3 flex-wrap">
           <span className="font-bold">{days===Infinity ? 'لسه ما نزّلتش أي نسخة احتياطية من بياناتك.' : `آخر نسخة احتياطية من ${days} يوم.`} لو المتصفح اتمسح هتضيع الحسابات.</span>
@@ -5622,7 +5683,7 @@ function App(){
     return ()=>{ clearTimeout(t); ['click','keydown','touchstart'].forEach(ev=>window.removeEventListener(ev, reset)); };
   }, [locked]);
 
-  const shell = c => <>{c}<Toaster/><ConfirmHost/></>;
+  const shell = c => <>{c}<Toaster/><ConfirmHost/><InstallHelpHost/></>;
   if(checking || cloud==='checking') return shell(<LoadingBox text="لحظة..."/>);
   if(cloud && cloud.meta) return shell(<CloudOffer meta={cloud.meta} hasLocal={cloud.hasLocal} onDone={()=>setCloud(null)}/>);
   if(locked && localStorage.getItem('nawalty_pin')) return shell(<LockScreen name={user && user.name} onUnlock={()=>setLocked(false)}/>);

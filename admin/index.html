@@ -228,6 +228,18 @@ function ago(iso){
   const d = Math.floor(h/24); if(d === 1) return 'إمبارح'; if(d < 30) return `من ${d} يوم`;
   return new Date(iso).toLocaleDateString('ar-EG-u-nu-latn', { day:'numeric', month:'short', year: d > 300 ? 'numeric' : undefined });
 }
+// آخر نسخة من الدفتر: بالدقيقة لو قريبة، وتحذير لو عدّى عليها أكتر من ٣ أيام
+function agoFine(iso){
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if(s < 90) return 'دلوقتي';
+  if(s < 3600) return `من ${Math.round(s/60)} دقيقة`;
+  return ago(iso);
+}
+function bkCell(t){
+  if(!t.bkAt) return '<span class="muted">مفيش نسخة</span>';
+  const old = Date.now() - new Date(t.bkAt) > 3 * DAY;
+  return old ? `<span class="pill p-warn">${esc(agoFine(t.bkAt))}</span>` : esc(agoFine(t.bkAt));
+}
 const dateShort = d => new Date(d).toLocaleDateString('ar-EG-u-nu-latn', { day:'numeric', month:'numeric' });
 function toast(msg, bad){ const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = msg; document.body.appendChild(t); setTimeout(()=>t.remove(), 3500); }
 function makePassword(){ const a = new Uint32Array(3); crypto.getRandomValues(a); const L = 'abcdefghjkmnpqrstuvwxyz'; return String(100000 + a[0] % 900000) + L[a[1] % L.length] + L[a[2] % L.length]; }
@@ -252,8 +264,9 @@ async function start(){
 async function load(){
   $('#body').innerHTML = '<div class="loading">بيجيب البيانات...</div>';
   try{
-    const [d, st] = await Promise.all([ call({ action:'list' }), sb.from('trader_stats').select('user_id,stats,updated_at') ]);
+    const [d, st, bk] = await Promise.all([ call({ action:'list' }), sb.from('trader_stats').select('user_id,stats,updated_at'), sb.rpc('backup_times') ]);
     d.stats = st.error ? [] : (st.data || []);
+    d.backups = bk.error ? [] : (bk.data || []);
     S.data = d; renderBody();
   }
   catch(e){ $('#body').innerHTML = `<div class="card empty">ماقدرناش نجيب البيانات: ${esc(e.message)}<br><br><button class="btn btn-ghost" onclick="load()">حاول تاني</button></div>`; }
@@ -309,6 +322,7 @@ function compute(){
   const traders = d.traders.map(t => ({ ...t, posts:0, comments:0, sent:0, likes:0, act30:0, lastAct:null }));
   const byId = Object.fromEntries(traders.map(t => [t.id, t]));
   (d.stats||[]).forEach(x => { if(byId[x.user_id]){ byId[x.user_id].st = x.stats; byId[x.user_id].stAt = x.updated_at; } });
+  (d.backups||[]).forEach(x => { if(byId[x.user_id]){ byId[x.user_id].bkAt = x.updated_at; byId[x.user_id].bkBytes = x.bytes; } });
   const touch = (t, iso) => { if(!t) return; const ts = +new Date(iso); if(now - ts <= 30*DAY) t.act30++; if(!t.lastAct || ts > t.lastAct) t.lastAct = ts; };
   (a.posts||[]).forEach(x => { const t = byId[x.author]; if(t){ t.posts++; touch(t, x.created_at); } });
   (a.comments||[]).forEach(x => { const t = byId[x.author]; if(t){ t.comments++; touch(t, x.created_at); } });
@@ -435,7 +449,7 @@ function renderBody(){
       <button class="btn btn-main" id="add">${icon.plus}تاجر جديد</button>
     </div>
     <div class="tw"><table><thead><tr>
-      ${th('name','التاجر')}${th('kind','الشغل')}${th('status','الحالة')}${th('last','آخر دخول')}${th('created','اتعمل')}${th('posts','بوستات')}${th('sent','رسايل')}${th('comments','تعليقات')}${th('act30','نشاط ٣٠ يوم')}
+      ${th('name','التاجر')}${th('kind','الشغل')}${th('status','الحالة')}${th('last','آخر دخول')}${th('bk','آخر نسخة')}${th('created','اتعمل')}${th('posts','بوستات')}${th('sent','رسايل')}${th('comments','تعليقات')}${th('act30','نشاط ٣٠ يوم')}
     </tr></thead><tbody id="tb"></tbody></table></div>
   </div>`;
   if(c.withSt.length) bars('ch-profit', c.pw, { h:190, every:2, fmt: short, aria:'ربح كل النوالات كل أسبوع', tip: x => `<b>أسبوع ${x.label}</b><br>${x.n < 0 ? 'خسارة' : 'ربح'}: ${Math.round(Math.abs(x.n)).toLocaleString('en-US')} ج<br>مبيعات ${Math.round(x.sales).toLocaleString('en-US')} · تكاليف ${Math.round(x.costs).toLocaleString('en-US')}<br>${x.cnt} نوالة سجلت` });
@@ -491,7 +505,7 @@ function rows(){
     if(S.filter === 'quiet') return t.active && !t.is_admin && (!t.last_sign_in_at || now - new Date(t.last_sign_in_at) > 14 * DAY);
     return true;
   });
-  const val = { name:t=>t.name||'', kind:t=>t.kind||'', status:t=>(t.active?2:0)+(t.banned?0:1), last:t=>t.last_sign_in_at?+new Date(t.last_sign_in_at):0, created:t=>+new Date(t.created_at), posts:t=>t.posts, sent:t=>t.sent, comments:t=>t.comments, act30:t=>t.act30 }[S.sort.k];
+  const val = { name:t=>t.name||'', kind:t=>t.kind||'', status:t=>(t.active?2:0)+(t.banned?0:1), last:t=>t.last_sign_in_at?+new Date(t.last_sign_in_at):0, bk:t=>t.bkAt?+new Date(t.bkAt):0, created:t=>+new Date(t.created_at), posts:t=>t.posts, sent:t=>t.sent, comments:t=>t.comments, act30:t=>t.act30 }[S.sort.k];
   list.sort((a, b) => { const x = val(a), y = val(b); return (typeof x === 'string' ? x.localeCompare(y, 'ar') : x - y) * S.sort.dir; });
   return list;
 }
@@ -505,16 +519,17 @@ function renderTable(){
       <td>${esc(t.kind)}</td>
       <td><span class="pill ${sc}">${sl}</span></td>
       <td>${t.last_sign_in_at ? esc(ago(t.last_sign_in_at)) : '<span class="pill p-warn">ما دخلش</span>'}</td>
+      <td>${bkCell(t)}</td>
       <td class="muted">${esc(ago(t.created_at))}</td>
       <td class="num">${fmt(t.posts)}</td><td class="num">${fmt(t.sent)}</td><td class="num">${fmt(t.comments)}</td>
       <td class="num"><b>${fmt(t.act30)}</b></td>
     </tr>`;
-  }).join('') : `<tr><td colspan="9" class="empty">${S.c.traders.length <= 1 ? 'لسه مضفتش تجار — دوس «تاجر جديد».' : 'مفيش نتايج'}</td></tr>`;
+  }).join('') : `<tr><td colspan="10" class="empty">${S.c.traders.length <= 1 ? 'لسه مضفتش تجار — دوس «تاجر جديد».' : 'مفيش نتايج'}</td></tr>`;
   document.querySelectorAll('#tb tr[data-id]').forEach(r => r.onclick = () => openTrader(r.dataset.id));
 }
 function exportCsv(){
-  const head = ['الاسم','الموبايل','الشغل','الحالة','آخر دخول','اتعمل','بوستات','رسايل','تعليقات','نشاط 30 يوم'];
-  const lines = rows().map(t => [t.name, t.phone, t.kind, statusOf(t)[0], t.last_sign_in_at ? new Date(t.last_sign_in_at).toLocaleString('en-GB') : '', new Date(t.created_at).toLocaleDateString('en-GB'), t.posts, t.sent, t.comments, t.act30]);
+  const head = ['الاسم','الموبايل','الشغل','الحالة','آخر دخول','آخر نسخة','اتعمل','بوستات','رسايل','تعليقات','نشاط 30 يوم'];
+  const lines = rows().map(t => [t.name, t.phone, t.kind, statusOf(t)[0], t.last_sign_in_at ? new Date(t.last_sign_in_at).toLocaleString('en-GB') : '', t.bkAt ? new Date(t.bkAt).toLocaleString('en-GB') : '', new Date(t.created_at).toLocaleDateString('en-GB'), t.posts, t.sent, t.comments, t.act30]);
   const csv = '﻿' + [head, ...lines].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' })); a.download = `تجار-نوالتي-${new Date().toISOString().slice(0,10)}.csv`; a.click(); URL.revokeObjectURL(a.href);
 }
@@ -535,7 +550,7 @@ function openTrader(id){
   dr.innerHTML = `
     <div class="dh">
       ${t ? `<span class="av" style="background:${bg};color:${fg};width:44px;height:44px;font-size:18px">${esc((t.name||'؟').trim().charAt(0))}</span>` : ''}
-      <div><h2>${isNew ? 'تاجر جديد' : esc(t.name || 'من غير اسم')}</h2>${t ? `<div class="sub">اتعمل ${esc(ago(t.created_at))} · ${t.last_sign_in_at ? 'آخر دخول ' + esc(ago(t.last_sign_in_at)) : 'لسه ما دخلش'}</div>` : '<div class="sub">هيدخل بالرقم وكلمة السر دول</div>'}</div>
+      <div><h2>${isNew ? 'تاجر جديد' : esc(t.name || 'من غير اسم')}</h2>${t ? `<div class="sub">اتعمل ${esc(ago(t.created_at))} · ${t.last_sign_in_at ? 'آخر دخول ' + esc(ago(t.last_sign_in_at)) : 'لسه ما دخلش'}<br>${t.bkAt ? `آخر نسخة من الدفتر ${esc(agoFine(t.bkAt))} · ${Math.max(1, Math.round((t.bkBytes||0)/1024))} ك.ب` : 'لسه ما رفعش نسخة من الدفتر'}</div>` : '<div class="sub">هيدخل بالرقم وكلمة السر دول</div>'}</div>
       <button class="x" aria-label="قفل">×</button>
     </div>
     <div class="db">

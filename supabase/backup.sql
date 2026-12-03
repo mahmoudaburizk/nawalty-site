@@ -18,3 +18,11 @@ create policy "backup update own" on public.ledger_backups for update to authent
 
 revoke all on public.ledger_backups from anon;
 grant select, insert, update on public.ledger_backups to authenticated;
+
+-- المدير يشوف وقت وحجم آخر نسخة لكل تاجر بس، من غير محتوى الدفتر
+create or replace function public.backup_times() returns table(user_id uuid, updated_at timestamptz, bytes int)
+language sql stable security definer set search_path = public as $$
+  select b.user_id, b.updated_at, b.bytes from public.ledger_backups b where public.is_admin()
+$$;
+revoke execute on function public.backup_times() from public, anon;
+grant execute on function public.backup_times() to authenticated;
