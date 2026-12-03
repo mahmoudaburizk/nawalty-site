@@ -1335,7 +1335,8 @@ function Login({ onLogin }){
 
 // أول مرة: اسم النوالة بس — مفيش كلمة سر وهمية
 function Onboarding({ onDone }){
-  const [name,setName] = useState('');
+  const acc = React.useContext(AccountCtx);
+  const [name,setName] = useState((acc && acc.profile.name) || '');
   const [capital,setCapital] = useState('');
   async function submit(e){
     e.preventDefault();
@@ -1403,11 +1404,13 @@ const NAV = [
   {key:'pricing', label:'التسعير', icon:'tag'},
   {key:'debts', label:'المديونات', icon:'debt'},
   {key:'market', label:'سوق الخرشوف', icon:'market'},
+  {key:'admin', label:'لوحة التحكم', icon:'users', admin:true},
   {key:'principles', label:'مبادئ تجارتي', icon:'book'},
   {key:'settings', label:'الإعدادات والنسخ الاحتياطي', icon:'gear'},
 ];
 
 function Sidebar({page,setPage,user,onLock,onLogout,mobileOpen,setMobileOpen}){
+  const acc = React.useContext(AccountCtx);
   return (
     <>
     {mobileOpen && <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-30 md:hidden" onClick={()=>setMobileOpen(false)}/>}
@@ -1420,7 +1423,7 @@ function Sidebar({page,setPage,user,onLock,onLogout,mobileOpen,setMobileOpen}){
         </div>
       </div>
       <nav className="flex-1 min-h-0 overflow-y-auto side-scroll py-3 px-4 space-y-1" aria-label="الأقسام">
-        {NAV.map(item=>(
+        {NAV.filter(item=>!item.admin || (acc && acc.profile.is_admin)).map(item=>(
           <button key={item.key} onClick={()=>{setPage(item.key); setMobileOpen(false); window.scrollTo(0,0);}} aria-current={page===item.key?'page':undefined}
             className={`w-full flex items-center gap-4 px-5 py-2.5 rounded-[1.25rem] text-[15px] transition-all
               ${page===item.key ? 'bg-white text-leaf-deep font-black shadow-[0_4px_15px_rgba(0,0,0,0.15)]' : 'text-cream/85 hover:bg-white/10 hover:text-white'}`}>
@@ -4658,7 +4661,7 @@ function getSupabase(){
     const sc = document.createElement('script');
     sc.src = SB_LIB; sc.integrity = SB_SRI; sc.crossOrigin = 'anonymous';
     sc.onload = done;
-    sc.onerror = ()=>{ SB_PROMISE = null; sc.remove(); reject(new Error('السوق محتاج نت — اتأكد من الاتصال وجرب تاني')); };
+    sc.onerror = ()=>{ SB_PROMISE = null; sc.remove(); reject(new Error('محتاج نت — اتأكد من الاتصال وجرب تاني')); };
     document.head.appendChild(sc);
   });
   return SB_PROMISE;
@@ -4670,6 +4673,7 @@ const POST_TYPES = {
   general: { label:'كلام عام',    cls:'bg-cream text-ink/70' },
 };
 const PROFILE_COLS = 'id,name,kind,phone,banned';
+const phoneEmail = ph => `t${ph}@nawalty.app`;
 function normPhone(v){
   let d = String(v||'').replace(/[٠-٩]/g, c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g,'');
   if(d.startsWith('20') && d.length===12) d = '0'+d.slice(2);
@@ -4686,6 +4690,9 @@ function timeAgo(iso){
 function souqError(e){
   const m = (e && e.message) || '';
   if(/row-level security|violates/i.test(m)) return 'حسابك موقوف من النشر — كلم الإدارة';
+  if(/Invalid login/i.test(m)) return 'الرقم أو كلمة السر غلط';
+  if(/already registered|already been registered|already exists/i.test(m)) return 'الرقم ده عليه حساب قبل كده';
+  if(/Password should|password.*characters/i.test(m)) return 'كلمة السر لازم ٦ حروف أو أرقام على الأقل';
   if(/fetch|network/i.test(m)) return 'مفيش نت — جرب تاني';
   return m || 'حصل خطأ';
 }
@@ -4701,34 +4708,16 @@ async function shrinkImage(file){
 }
 const storagePath = url => { const k = '/post-images/'; const i = (url||'').indexOf(k); return i<0 ? null : decodeURIComponent(url.slice(i+k.length)); };
 
-function MarketPage({ user }){
-  const [sb,setSb] = useState(null);
-  const [loadErr,setLoadErr] = useState('');
-  const [session,setSession] = useState(undefined);
+function MarketPage(){
+  const acc = React.useContext(AccountCtx);
+  const sb = acc.sb;
   const [me,setMe] = useState(null);
   const [tab,setTab] = useState('feed');
   const [chatWith,setChatWith] = useState(null);
   const [tick,setTick] = useState({ posts:0, comments:0, msgs:0 });
   const [unread,setUnread] = useState(0);
   const [editReq,setEditReq] = useState(0);
-
-  const boot = ()=>{ setLoadErr(''); getSupabase().then(setSb).catch(e=>setLoadErr(e.message)); };
-  useEffect(boot, []);
-  useEffect(()=>{
-    if(!sb) return;
-    sb.auth.getSession().then(({data})=>setSession(data.session));
-    const { data } = sb.auth.onAuthStateChange((_e, s)=>setSession(s));
-    return ()=>data.subscription.unsubscribe();
-  }, [sb]);
-  // اللي داخل البرنامج داخل السوق على طول: حساب بيتعمل لوحده باسم النوالة ومتخزن على الجهاز
-  const [signErr,setSignErr] = useState('');
-  useEffect(()=>{
-    if(!sb || session!==null || signErr) return;
-    const phone = normPhone(user && user.owner_phone);
-    sb.auth.signInAnonymously({ options:{ data:{ name: ((user && user.name) || '').replace(/\s*\(تجريبي\)\s*$/,'').trim(), phone: /^01\d{9}$/.test(phone) ? phone : '', kind:'تاجر' } } })
-      .then(({ error })=>{ if(error) setSignErr(souqError(error)); });
-  }, [sb, session, signErr]);
-  const uidMe = session && session.user && session.user.id;
+  const uidMe = acc.profile.id;
   const loadMe = async ()=>{
     const { data } = await sb.from('profiles').select(PROFILE_COLS+',is_admin').eq('id', uidMe).maybeSingle();
     setMe(data || { id:uidMe, name:'', kind:'تاجر', phone:'', banned:false, is_admin:false });
@@ -4751,9 +4740,6 @@ function MarketPage({ user }){
     sb.from('messages').select('id', { count:'exact', head:true }).eq('recipient', uidMe).is('read_at', null).then(({count})=>setUnread(count||0));
   }, [sb, uidMe, tick.msgs]);
 
-  if(loadErr) return <div className="p-6"><ErrorBox error={loadErr} onRetry={boot}/></div>;
-  if(!sb || session===undefined) return <LoadingBox text="بيفتح السوق..."/>;
-  if(!session) return signErr ? <div className="p-6"><ErrorBox error={signErr} onRetry={()=>setSignErr('')}/></div> : <LoadingBox text="بيفتح السوق..."/>;
   if(!me) return <LoadingBox text="بيفتح السوق..."/>;
 
   const openChat = p => { setChatWith(p); setTab('inbox'); window.scrollTo(0,0); };
@@ -4773,7 +4759,7 @@ function MarketPage({ user }){
           </div>
           <MarketMeMenu sb={sb} me={me} onSaved={loadMe} editReq={editReq}/>
         </div>
-        {!me.banned && (!me.name || !me.phone) && <div className="bg-gold/15 text-gold-dark rounded-2xl px-4 py-3 text-sm font-bold flex items-center justify-between gap-3"><span>{!me.name ? 'اكتب اسمك عشان التجار يعرفوك' : 'ضيف رقمك عشان التجار يقدروا يكلموك'}</span><button onClick={()=>setEditReq(n=>n+1)} className="bg-white text-gold-dark px-3 py-1.5 rounded-lg text-xs whitespace-nowrap">كمّل بياناتي</button></div>}
+        {!me.banned && !me.name && <div className="bg-gold/15 text-gold-dark rounded-2xl px-4 py-3 text-sm font-bold flex items-center justify-between gap-3"><span>اكتب اسمك عشان التجار يعرفوك</span><button onClick={()=>setEditReq(n=>n+1)} className="bg-white text-gold-dark px-3 py-1.5 rounded-lg text-xs whitespace-nowrap">كمّل بياناتي</button></div>}
         {me.banned && <div className="bg-rust/10 text-rust rounded-2xl px-4 py-3 text-sm font-bold">حسابك موقوف من النشر والرسايل. لو في لبس <a href={ADMIN_WHATSAPP} target="_blank" rel="noopener" className="underline">كلم الإدارة</a>.</div>}
         {tab==='feed'
           ? <MarketFeed sb={sb} me={me} tick={tick.posts} commentsTick={tick.comments} onMessage={openChat}/>
@@ -4789,9 +4775,7 @@ function MarketMeMenu({ sb, me, onSaved, editReq }){
   useEffect(()=>{ if(editReq) setEdit({ name: me.name, kind: me.kind, phone: me.phone || '' }); }, [editReq]);
   async function save(){
     if(edit.name.trim().length < 2) return notify('اكتب اسمك', {tone:'error'});
-    const phone = normPhone(edit.phone);
-    if(phone && !/^01\d{9}$/.test(phone)) return notify('اكتب رقم موبايل صح (١١ رقم يبدأ بـ 01)', {tone:'error'});
-    const { error } = await sb.from('profiles').update({ name: edit.name.trim(), kind: edit.kind, phone }).eq('id', me.id);
+    const { error } = await sb.from('profiles').update({ name: edit.name.trim(), kind: edit.kind }).eq('id', me.id);
     if(error) return notify(souqError(error), {tone:'error'});
     setEdit(null); onSaved(); notify('اتحفظ');
   }
@@ -4812,7 +4796,6 @@ function MarketMeMenu({ sb, me, onSaved, editReq }){
       {edit && (
         <Sheet title="بياناتي في السوق" onClose={()=>setEdit(null)} footer={<button data-enter onClick={save} className="w-full bg-leaf-deep text-cream font-bold py-3 rounded-xl">حفظ</button>}>
           <label className="block"><span className="text-sm font-bold text-ink/75">الاسم</span><input className="w-full border border-leaf-line/60 rounded-xl px-3.5 py-3 mt-1" value={edit.name} onChange={e=>setEdit({ ...edit, name:e.target.value })}/></label>
-          <label className="block"><span className="text-sm font-bold text-ink/75">رقم الموبايل</span><input className="w-full border border-leaf-line/60 rounded-xl px-3.5 py-3 mt-1 num text-left" dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" value={edit.phone} onChange={e=>setEdit({ ...edit, phone:e.target.value })}/><span className="block text-xs text-ink/50 mt-1">بيظهر للتجار عشان يقدروا يكلموك</span></label>
           <div><span className="text-sm font-bold text-ink/75">شغلك</span>
             <div className="grid grid-cols-4 gap-2 mt-1">{MARKET_KINDS.map(k=>(
               <button type="button" key={k} onClick={()=>setEdit({ ...edit, kind:k })} className={`py-2 rounded-xl text-sm font-bold border ${edit.kind===k?'bg-leaf-deep text-cream border-leaf-deep':'border-leaf-line/60 text-ink/70'}`}>{k}</button>
@@ -5165,7 +5148,320 @@ function ChatThread({ sb, me, other, tick, onBack, onRead }){
   );
 }
 
+/* ---------------------------------------------------------- حسابات التجار ---------------------------------------------------------- */
+// البرنامج بيفتح بس للتاجر اللي المدير ضافه. الدخول مرة واحدة بالرقم وكلمة السر، وبعدها الجهاز بيفتكره
+const AccountCtx = React.createContext(null);
+const PROFILE_CACHE = 'souq_profile';
+function AccountGate({ children }){
+  const [sb,setSb] = useState(null);
+  const [err,setErr] = useState('');
+  const [session,setSession] = useState(undefined);
+  const [profile,setProfile] = useState(undefined);
+  const [adminExists,setAdminExists] = useState(true);
+  const boot = ()=>{ setErr(''); getSupabase().then(setSb).catch(e=>setErr(e.message)); };
+  useEffect(boot, []);
+  useEffect(()=>{
+    if(!sb) return;
+    sb.auth.getSession().then(({ data })=>setSession(data.session));
+    sb.rpc('admin_exists').then(({ data, error })=>{ if(!error) setAdminExists(!!data); });
+    const { data } = sb.auth.onAuthStateChange((ev, s)=>{ if(ev==='SIGNED_OUT' || ev==='SIGNED_IN') setSession(s); });
+    return ()=>data.subscription.unsubscribe();
+  }, [sb]);
+  // الحسابات التلقائية القديمة بتاعة السوق مابقتش تنفع: نخرج منها ونطلب الدخول بالرقم
+  useEffect(()=>{ if(sb && session && session.user && session.user.is_anonymous){ localStorage.removeItem(PROFILE_CACHE); sb.auth.signOut({ scope:'local' }).then(()=>setSession(null)); } }, [sb, session]);
+  const uid = session && session.user && !session.user.is_anonymous && session.user.id;
+  const loadProfile = async ()=>{
+    const { data, error } = await sb.from('profiles').select('id,name,kind,phone,banned,is_admin,active').eq('id', uid).maybeSingle();
+    if(error){
+      // من غير نت: نكمل بآخر بيانات اتأكدنا منها على الجهاز ده
+      let cached = null; try{ cached = JSON.parse(localStorage.getItem(PROFILE_CACHE)||'null'); }catch(e){}
+      setProfile(cached && cached.id===uid ? cached : null);
+      if(!(cached && cached.id===uid)) setErr(souqError(error));
+      return;
+    }
+    if(data) localStorage.setItem(PROFILE_CACHE, JSON.stringify(data)); else localStorage.removeItem(PROFILE_CACHE);
+    setProfile(data || null);
+  };
+  useEffect(()=>{ if(sb && uid){ setProfile(undefined); loadProfile(); } else if(session===null){ setProfile(undefined); } }, [sb, uid]);
+  const signOut = async ()=>{ localStorage.removeItem(PROFILE_CACHE); await sb.auth.signOut({ scope:'local' }); setSession(null); };
+
+  if(err && !profile) return <div className="min-h-screen flex items-center justify-center bg-cream"><ErrorBox error={err} onRetry={()=>{ setErr(''); if(sb && uid) loadProfile(); else boot(); }}/></div>;
+  if(!sb || session===undefined) return <LoadingBox text="لحظة..."/>;
+  if(!session) return adminExists ? <AccountLogin sb={sb}/> : <AccountSetup sb={sb} onDone={()=>{ setAdminExists(true); }}/>;
+  if(!uid || profile===undefined) return <LoadingBox text="لحظة..."/>;
+  if(!profile || !profile.active) return <AccountBlocked name={profile && profile.name} onSignOut={signOut}/>;
+  return <AccountCtx.Provider value={{ sb, profile, signOut, reload: loadProfile }}>{children}</AccountCtx.Provider>;
+}
+
+function AccountShell({ title, sub, children }){
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-cream p-4">
+      <div className="bg-white shadow-card rounded-3xl border border-leaf-line/40 w-full max-w-sm overflow-hidden rise">
+        <div className="bg-leaf-deep text-cream px-6 pt-7 pb-6 text-center">
+          <ArtichokeMark className="w-14 h-14 mx-auto"/>
+          <h1 className="font-brand text-4xl mt-2">{title}</h1>
+          {sub && <p className="text-cream/75 text-sm mt-1.5">{sub}</p>}
+        </div>
+        <div className="p-6">{children}</div>
+      </div>
+    </div>
+  );
+}
+const accInp = 'w-full border border-leaf-line/60 rounded-xl px-3.5 py-3 mt-1 bg-white focus:outline-none focus:ring-2 focus:ring-leaf-mid/40';
+
+function AccountLogin({ sb }){
+  const [phone,setPhone] = useState('');
+  const [password,setPassword] = useState('');
+  const [busy,setBusy] = useState(false);
+  const [err,setErr] = useState('');
+  async function submit(e){
+    e.preventDefault(); setErr('');
+    const ph = normPhone(phone);
+    if(!/^01\d{9}$/.test(ph)) return setErr('اكتب رقم الموبايل صح (١١ رقم يبدأ بـ 01)');
+    if(!password) return setErr('اكتب كلمة السر');
+    setBusy(true);
+    const { error } = await sb.auth.signInWithPassword({ email: phoneEmail(ph), password });
+    setBusy(false);
+    if(error) setErr(souqError(error));
+  }
+  return (
+    <AccountShell title="نوالتي" sub="دفتر حسابات تجارة وتصنيع الخرشوف">
+      <form onSubmit={submit} className="space-y-3.5">
+        <label className="block"><span className="text-sm font-bold text-ink/75">رقم الموبايل</span><input className={accInp+' num text-left'} dir="ltr" inputMode="tel" autoComplete="username" placeholder="01xxxxxxxxx" value={phone} onChange={e=>setPhone(e.target.value)}/></label>
+        <label className="block"><span className="text-sm font-bold text-ink/75">كلمة السر</span><input className={accInp} type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
+        {err && <p className="text-rust text-sm font-bold">{err}</p>}
+        <button disabled={busy} className="w-full bg-leaf-deep text-cream font-bold py-3 rounded-xl disabled:opacity-60">{busy ? 'لحظة...' : 'دخول'}</button>
+        <p className="text-xs text-ink/55 text-center leading-relaxed pt-1">مش معاك حساب أو نسيت كلمة السر؟<br/><a href={ADMIN_WHATSAPP} target="_blank" rel="noopener" className="text-leaf-mid font-bold underline">كلمنا على واتساب</a> ونعملك حساب.</p>
+      </form>
+    </AccountShell>
+  );
+}
+
+// أول مرة خالص: صاحب البرنامج يعمل حسابه وياخد الإدارة. بعدها الصفحة دي مش بتظهر تاني
+function AccountSetup({ sb, onDone }){
+  const [f,setF] = useState({ name:'', phone:'', password:'', confirm:'' });
+  const [busy,setBusy] = useState(false);
+  const [err,setErr] = useState('');
+  const set = (k,v)=>setF(p=>({ ...p, [k]:v }));
+  async function submit(e){
+    e.preventDefault(); setErr('');
+    const ph = normPhone(f.phone);
+    if(f.name.trim().length < 2) return setErr('اكتب اسمك');
+    if(!/^01\d{9}$/.test(ph)) return setErr('اكتب رقم الموبايل صح (١١ رقم يبدأ بـ 01)');
+    if(f.password.length < 8) return setErr('كلمة السر لازم ٨ حروف أو أرقام على الأقل');
+    if(f.password !== f.confirm) return setErr('كلمتين السر مش زي بعض');
+    setBusy(true);
+    try{
+      const { data, error } = await sb.auth.signUp({ email: phoneEmail(ph), password: f.password, options:{ data:{ name: f.name.trim(), phone: ph, kind:'تاجر' } } });
+      if(error) throw error;
+      if(!data.session) throw new Error('ماقدرناش ندخلك — جرب تاني');
+      const r = await sb.rpc('claim_admin'); if(r.error) throw r.error;
+      onDone();
+      location.reload();
+    }catch(e2){ setErr(souqError(e2)); setBusy(false); }
+  }
+  return (
+    <AccountShell title="أهلاً بيك" sub="اعمل حساب المدير — ده حسابك انت">
+      <form onSubmit={submit} className="space-y-3.5">
+        <label className="block"><span className="text-sm font-bold text-ink/75">اسمك</span><input className={accInp} value={f.name} onChange={e=>set('name', e.target.value)} autoComplete="name"/></label>
+        <label className="block"><span className="text-sm font-bold text-ink/75">رقم موبايلك</span><input className={accInp+' num text-left'} dir="ltr" inputMode="tel" autoComplete="username" placeholder="01xxxxxxxxx" value={f.phone} onChange={e=>set('phone', e.target.value)}/></label>
+        <label className="block"><span className="text-sm font-bold text-ink/75">كلمة السر</span><input className={accInp} type="password" autoComplete="new-password" placeholder="٨ حروف أو أرقام على الأقل" value={f.password} onChange={e=>set('password', e.target.value)}/></label>
+        <label className="block"><span className="text-sm font-bold text-ink/75">اكتبها تاني</span><input className={accInp} type="password" autoComplete="new-password" value={f.confirm} onChange={e=>set('confirm', e.target.value)}/></label>
+        {err && <p className="text-rust text-sm font-bold">{err}</p>}
+        <button disabled={busy} className="w-full bg-leaf-deep text-cream font-bold py-3 rounded-xl disabled:opacity-60">{busy ? 'لحظة...' : 'اعمل حسابي'}</button>
+        <p className="text-xs text-ink/55 text-center leading-relaxed">الصفحة دي بتظهر مرة واحدة بس. بعد كده انت اللي بتضيف التجار من «لوحة التحكم».</p>
+      </form>
+    </AccountShell>
+  );
+}
+
+function AccountBlocked({ name, onSignOut }){
+  return (
+    <AccountShell title="نوالتي">
+      <div className="text-center space-y-3">
+        <p className="font-bold text-ink">{name ? `أهلاً ${name}` : 'أهلاً بيك'}</p>
+        <p className="text-sm text-ink/70 leading-relaxed">حسابك متوقف دلوقتي. كلمنا عشان نشغّله، وكل حساباتك محفوظة على الجهاز زي ما هي.</p>
+        <a href={ADMIN_WHATSAPP} target="_blank" rel="noopener" className="block w-full bg-leaf-deep text-cream font-bold py-3 rounded-xl">كلمنا على واتساب</a>
+        <button onClick={onSignOut} className="text-sm text-ink/60 underline">ادخل برقم تاني</button>
+      </div>
+    </AccountShell>
+  );
+}
+
+/* ---------- لوحة التحكم (للمدير بس) ---------- */
+async function adminCall(sb, body){
+  const { data, error } = await sb.functions.invoke('admin-users', { body });
+  if(error){
+    let msg = error.message;
+    try{ const j = await error.context.json(); if(j && j.error) msg = j.error; }catch(e){}
+    throw new Error(msg);
+  }
+  return data;
+}
+function makePassword(){
+  // ٦ أرقام وحرفين صغيرين (من غير حروف بتتلخبط زي l و o)
+  const a = new Uint32Array(3); crypto.getRandomValues(a);
+  const letters = 'abcdefghjkmnpqrstuvwxyz';
+  return String(100000 + (a[0] % 900000)) + letters[a[1] % letters.length] + letters[a[2] % letters.length];
+}
+function loginMessage(t, password){
+  return `أهلاً ${t.name}، ده حسابك على نوالتي:\nالرابط: ${location.origin}${location.pathname}\nرقم الموبايل: ${t.phone}\nكلمة السر: ${password}\nبتدخل مرة واحدة بس والموبايل هيفتكرك.`;
+}
+async function shareLogin(t, password){
+  const text = loginMessage(t, password);
+  try{
+    if(navigator.share){ await navigator.share({ text }); return; }
+  }catch(e){ if(e && e.name==='AbortError') return; }
+  try{ await navigator.clipboard.writeText(text); notify('اتنسخت بيانات الدخول — الصقها للتاجر على واتساب'); }
+  catch(e){ notify('ماقدرناش ننسخ — ابعتله الرقم وكلمة السر بنفسك', {tone:'error'}); }
+}
+function lastSeen(iso){ return iso ? 'آخر دخول '+timeAgo(iso).replace(/^من /,'من ') : 'لسه مادخلش'; }
+
+function AdminPage(){
+  const acc = React.useContext(AccountCtx);
+  const sb = acc.sb;
+  const [data,setData] = useState(null);
+  const [err,setErr] = useState('');
+  const [q,setQ] = useState('');
+  const [filter,setFilter] = useState('all');
+  const [edit,setEdit] = useState(null);
+  const [created,setCreated] = useState(null);
+  const load = async ()=>{ setErr(''); try{ setData(await adminCall(sb, { action:'list' })); }catch(e){ setErr(e.message); } };
+  useEffect(()=>{ load(); }, []);
+  const traders = (data && data.traders) || [];
+  const shown = traders.filter(t=>(filter==='all' || (filter==='active' ? t.active : !t.active)) && (!q.trim() || (t.name||'').includes(q.trim()) || (t.phone||'').includes(normPhone(q) || q.trim())));
+  const activeN = traders.filter(t=>t.active).length;
+  const stats = [
+    { l:'كل الحسابات', v: traders.length, i:'users' },
+    { l:'شغالين', v: activeN, i:'check' },
+    { l:'بوستات السوق', v: data ? data.posts||0 : 0, i:'market' },
+    { l:'رسايل', v: data ? data.messages||0 : 0, i:'chat' },
+  ];
+  return (
+    <div className="p-4 md:p-8 space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="hidden md:flex font-display text-3xl text-leaf-deep items-center gap-2"><Icon name="users" className="w-7 h-7"/>لوحة التحكم</h1>
+        <button onClick={()=>setEdit({ isNew:true, name:'', phone:'', kind:'تاجر', password: makePassword(), active:true })} className="flex items-center gap-2 bg-leaf-deep text-cream font-bold px-4 py-2.5 rounded-xl mr-auto"><Icon name="plus" className="w-5 h-5"/>تاجر جديد</button>
+      </div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {stats.map(s=>(
+          <div key={s.l} className="bg-white rounded-3xl border border-leaf-line/30 p-4 flex items-center gap-3">
+            <span className="w-10 h-10 rounded-full bg-leaf-pale text-leaf-deep flex items-center justify-center shrink-0"><Icon name={s.i} className="w-5 h-5"/></span>
+            <div><div className="num text-2xl font-bold text-ink leading-none">{data ? s.v : '—'}</div><div className="text-xs text-ink/55 mt-1">{s.l}</div></div>
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[200px]">
+          <Icon name="search" className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-ink/40"/>
+          <input value={q} onChange={e=>setQ(e.target.value)} placeholder="دوّر بالاسم أو الرقم" className="w-full bg-white border border-leaf-line/50 rounded-full pr-10 pl-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-leaf-mid/30"/>
+        </div>
+        {[['all','الكل'],['active','شغالين'],['stopped','موقوفين']].map(([k,l])=>(
+          <button key={k} onClick={()=>setFilter(k)} className={`px-4 py-2 rounded-full text-sm font-bold border ${filter===k?'bg-leaf-deep text-cream border-leaf-deep':'bg-white border-leaf-line/50 text-ink/65'}`}>{l}</button>
+        ))}
+      </div>
+      {err && <ErrorBox error={err} onRetry={load}/>}
+      {!data && !err && <LoadingBox text="بيجيب التجار..."/>}
+      {data && shown.length===0 && <div className="bg-white rounded-3xl border border-leaf-line/30 p-8 text-center text-ink/60">{traders.length<=1 ? 'لسه مضفتش تجار — دوس «تاجر جديد».' : 'مفيش نتايج'}</div>}
+      <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
+        {shown.map(t=>(
+          <button key={t.id} onClick={()=>setEdit({ ...t, password:'' })} className="bg-white rounded-3xl border border-leaf-line/30 p-4 text-right flex items-center gap-3 hover:shadow-card transition">
+            <PersonAvatar label={t.kind} size={12}/>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-1.5 font-bold text-ink"><span className="truncate">{t.name || 'من غير اسم'}</span>{t.is_admin && <span className="shrink-0 text-[10px] rounded-full px-1.5 py-0.5 bg-gold/15 text-gold-dark">المدير</span>}</div>
+              <div className="num text-sm text-ink/60" dir="ltr" style={{textAlign:'right'}}>{t.phone}</div>
+              <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                <KindChip label={t.kind}/>
+                <span className={`text-[11px] font-bold rounded-full px-2 py-0.5 ${t.active?'bg-leaf-pale text-leaf-deep':'bg-rust/10 text-rust'}`}>{t.active ? 'شغال' : 'موقوف'}</span>
+                {t.banned && <span className="text-[11px] font-bold rounded-full px-2 py-0.5 bg-rust/10 text-rust">ممنوع من السوق</span>}
+              </div>
+              <div className="text-[11px] text-ink/45 mt-1">{lastSeen(t.last_sign_in_at)}</div>
+            </div>
+          </button>
+        ))}
+      </div>
+      {edit && <TraderSheet sb={sb} me={acc.profile} t={edit} onClose={()=>setEdit(null)} onSaved={(info)=>{ setEdit(null); if(info) setCreated(info); load(); }}/>}
+      {created && (
+        <Sheet title="الحساب اتعمل" onClose={()=>setCreated(null)} footer={<button onClick={()=>shareLogin(created.t, created.password)} className="w-full bg-leaf-deep text-cream font-bold py-3 rounded-xl flex items-center justify-center gap-2"><Icon name="whatsapp" className="w-5 h-5"/>ابعتله بيانات الدخول</button>}>
+          <p className="text-sm text-ink/75">ابعت للتاجر الرقم وكلمة السر عشان يدخل. كلمة السر مش هتظهر تاني، بس تقدر تغيرها في أي وقت.</p>
+          <div className="bg-cream/70 rounded-2xl p-4 space-y-2 text-sm">
+            <div className="flex justify-between gap-3"><span className="text-ink/60">الاسم</span><b>{created.t.name}</b></div>
+            <div className="flex justify-between gap-3"><span className="text-ink/60">رقم الموبايل</span><b className="num" dir="ltr">{created.t.phone}</b></div>
+            <div className="flex justify-between gap-3"><span className="text-ink/60">كلمة السر</span><b className="num tracking-wider" dir="ltr">{created.password}</b></div>
+          </div>
+        </Sheet>
+      )}
+    </div>
+  );
+}
+
+function TraderSheet({ sb, me, t, onClose, onSaved }){
+  const [f,setF] = useState({ name:t.name||'', phone:t.phone||'', kind:t.kind||'تاجر', password:t.password||'', active: t.active!==false, banned: !!t.banned });
+  const [busy,setBusy] = useState(false);
+  const set = (k,v)=>setF(p=>({ ...p, [k]:v }));
+  const self = !t.isNew && t.id===me.id;
+  async function save(){
+    const phone = normPhone(f.phone);
+    if(f.name.trim().length < 2) return notify('اكتب اسم التاجر', {tone:'error'});
+    if(!/^01\d{9}$/.test(phone)) return notify('رقم الموبايل لازم ١١ رقم ويبدأ بـ 01', {tone:'error'});
+    if((t.isNew || f.password) && f.password.length < 6) return notify('كلمة السر لازم ٦ حروف أو أرقام على الأقل', {tone:'error'});
+    setBusy(true);
+    try{
+      if(t.isNew){
+        await adminCall(sb, { action:'create', name:f.name.trim(), phone, kind:f.kind, password:f.password });
+        onSaved({ t:{ name:f.name.trim(), phone }, password:f.password });
+      } else {
+        const body = { action:'update', id:t.id };
+        if(f.name.trim()!==t.name) body.name = f.name.trim();
+        if(phone!==t.phone) body.phone = phone;
+        if(f.kind!==t.kind) body.kind = f.kind;
+        if(f.password) body.password = f.password;
+        if(f.active!==t.active) body.active = f.active;
+        if(f.banned!==!!t.banned) body.banned = f.banned;
+        await adminCall(sb, body);
+        notify('اتحفظ');
+        onSaved(f.password || body.phone ? { t:{ name:f.name.trim(), phone }, password: f.password || '(زي ما هي)' } : null);
+      }
+    }catch(e){ notify(e.message, {tone:'error'}); setBusy(false); }
+  }
+  async function remove(){
+    if(!(await askConfirm(`تمسح حساب ${t.name} خالص؟ بوستاته ورسايله في السوق هتتمسح. حساباته اللي على موبايله مش هتتمسح.`, { danger:true, typeToConfirm:'امسح', confirmText:'امسح الحساب' }))) return;
+    setBusy(true);
+    try{ await adminCall(sb, { action:'delete', id:t.id }); notify('الحساب اتمسح'); onSaved(null); }
+    catch(e){ notify(e.message, {tone:'error'}); setBusy(false); }
+  }
+  const toggle = (on, onClick, label, sub, danger) => (
+    <button type="button" onClick={onClick} className="w-full flex items-center justify-between gap-3 py-2 text-right">
+      <span><span className="block text-sm font-bold text-ink/80">{label}</span><span className="block text-xs text-ink/50">{sub}</span></span>
+      <span className={`w-12 h-7 rounded-full p-1 flex shrink-0 transition ${on ? 'justify-end '+(danger?'bg-rust':'bg-leaf-mid') : 'justify-start bg-ink/15'}`}><span className="w-5 h-5 rounded-full bg-white shadow"/></span>
+    </button>
+  );
+  return (
+    <Sheet title={t.isNew ? 'تاجر جديد' : (t.name || 'تعديل الحساب')} onClose={onClose}
+      footer={<div className="flex gap-2">
+        <button data-enter onClick={save} disabled={busy} className="flex-1 bg-leaf-deep text-cream font-bold py-3 rounded-xl disabled:opacity-60">{busy ? 'لحظة...' : t.isNew ? 'اعمل الحساب' : 'حفظ'}</button>
+        {!t.isNew && !self && <button onClick={remove} disabled={busy} className="px-4 rounded-xl border border-rust/40 text-rust font-bold" aria-label="امسح الحساب"><Icon name="trash" className="w-5 h-5"/></button>}
+      </div>}>
+      <label className="block"><span className="text-sm font-bold text-ink/75">الاسم</span><input className={accInp} value={f.name} onChange={e=>set('name', e.target.value)} placeholder="مثلاً: نوالة الحاج أحمد"/></label>
+      <label className="block"><span className="text-sm font-bold text-ink/75">رقم الموبايل</span><input className={accInp+' num text-left'} dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" value={f.phone} onChange={e=>set('phone', e.target.value)}/><span className="block text-xs text-ink/50 mt-1">ده اللي بيدخل بيه</span></label>
+      <div><span className="text-sm font-bold text-ink/75">شغله</span>
+        <div className="grid grid-cols-4 gap-2 mt-1">{MARKET_KINDS.map(k=>(
+          <button type="button" key={k} onClick={()=>set('kind', k)} className={`py-2 rounded-xl text-sm font-bold border ${f.kind===k?'bg-leaf-deep text-cream border-leaf-deep':'border-leaf-line/60 text-ink/70'}`}>{k}</button>
+        ))}</div>
+      </div>
+      <label className="block"><span className="text-sm font-bold text-ink/75">{t.isNew ? 'كلمة السر' : 'كلمة سر جديدة'}</span>
+        <div className="flex gap-2"><input className={accInp+' num text-left'} dir="ltr" value={f.password} onChange={e=>set('password', e.target.value)} placeholder={t.isNew ? '' : 'سيبها فاضية لو مش هتغيرها'}/><button type="button" onClick={()=>set('password', makePassword())} className="mt-1 px-3 rounded-xl border border-leaf-line/60 text-sm font-bold text-leaf-mid whitespace-nowrap">اعمل واحدة</button></div>
+      </label>
+      {!t.isNew && !self && <div className="border-t border-leaf-line/20 pt-2">
+        {toggle(f.active, ()=>set('active', !f.active), 'الحساب شغال', f.active ? 'يقدر يفتح البرنامج والسوق' : 'مش هيقدر يفتح البرنامج')}
+        {toggle(f.banned, ()=>set('banned', !f.banned), 'ممنوع من النشر في السوق', 'يفتح البرنامج عادي بس مايقدرش ينشر أو يراسل', true)}
+      </div>}
+    </Sheet>
+  );
+}
+
 function App(){
+  const acc = React.useContext(AccountCtx);
   const [user,setUser] = useState(null);
   const [checking,setChecking] = useState(true);
   const [page,setPage] = useState('dashboard');
@@ -5221,7 +5517,8 @@ function App(){
   else if(page==='debts') content = <DebtsPage/>;
   else if(page==='equipment') content = <EquipmentPage/>;
   else if(page==='pricing') content = <PricingPage {...props}/>;
-  else if(page==='market') content = <MarketPage user={user}/>;
+  else if(page==='market') content = <MarketPage/>;
+  else if(page==='admin' && acc.profile.is_admin) content = <AdminPage/>;
   else if(page==='principles') content = <PrinciplesPage/>;
   else if(page==='settings') content = <SettingsPage db={db} user={user} setUser={setUser}/>;
   const hasPin = !!localStorage.getItem('nawalty_pin');
@@ -5229,7 +5526,7 @@ function App(){
     <div className="min-h-screen flex flex-row-reverse">
       <Sidebar page={page} setPage={setPage} user={user.name} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen}
         onLock={hasPin ? ()=>setLocked(true) : null}
-        onLogout={!LOCAL_MODE ? ()=>{ setToken(null); setUser(null); setDb(emptyDB()); setPage('dashboard'); } : null}/>
+        onLogout={!LOCAL_MODE ? ()=>{ setToken(null); setUser(null); setDb(emptyDB()); setPage('dashboard'); } : async ()=>{ if(await askConfirm('تخرج من حسابك؟ حساباتك هتفضل محفوظة على الجهاز ده.', { confirmText:'اخرج' })) acc.signOut(); }}/>
       <main className="flex-1 min-w-0 pb-24 md:pb-0">
         <Topbar title={titleMap[page]} setMobileOpen={setMobileOpen} setPage={setPage}/>
         <div key={page}>{content}</div>
@@ -5262,7 +5559,7 @@ class ErrorBoundary extends React.Component {
   }
 }
 
-ReactDOM.createRoot(document.getElementById('root')).render(<ErrorBoundary><App/></ErrorBoundary>);
+ReactDOM.createRoot(document.getElementById('root')).render(<ErrorBoundary><AccountGate><App/></AccountGate></ErrorBoundary>);
 
 </script>
 </body>

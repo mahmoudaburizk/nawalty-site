@@ -48,6 +48,7 @@ const libs = [
   read('react/umd/react.production.min.js'),
   read('react-dom/umd/react-dom.production.min.js'),
   read('html2canvas/dist/html2canvas.min.js'),
+  read('@supabase/supabase-js/dist/umd/supabase.js'),
   read('jspdf/dist/jspdf.umd.min.js'),
 ].map(c => c.replace(/<\/script/gi, '<\\/script'));
 
