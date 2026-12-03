@@ -1450,6 +1450,35 @@ function InstallHelpHost(){
   );
   return sheet || null;
 }
+// فيه نسخة جديدة على الموقع؟ نسأل ملف صغير (version.json) أول ما التطبيق يفتح وكل نص ساعة
+function UpdateBanner(){
+  const [nv,setNv] = useState(null);
+  const [busy,setBusy] = useState(false);
+  useEffect(()=>{
+    if(APP_VERSION.startsWith('__') || !location.protocol.startsWith('http')) return;
+    const check = ()=>{
+      if(!navigator.onLine || document.visibilityState==='hidden') return;
+      fetch('version.json?t='+Date.now(), { cache:'no-store' }).then(r=>r.ok ? r.json() : null).then(j=>{ if(j && j.v && j.v !== APP_VERSION) setNv(j.v); }).catch(()=>{});
+    };
+    const t = setTimeout(check, 8000), iv = setInterval(check, 30*60*1000);
+    document.addEventListener('visibilitychange', check);
+    return ()=>{ clearTimeout(t); clearInterval(iv); document.removeEventListener('visibilitychange', check); };
+  }, []);
+  if(!nv) return null;
+  async function update(){
+    setBusy(true);
+    // نجيب الصفحة الجديدة الأول عشان تتخزن مكان القديمة، وبعدين نفتح
+    await Promise.all(['./', './index.html'].map(u=>fetch(u, { cache:'reload' }).catch(()=>{})));
+    location.reload();
+  }
+  return (
+    <div className="bg-leaf-deep text-cream text-sm px-4 py-2 flex items-center justify-between gap-3">
+      <span className="font-bold">فيه نسخة جديدة من نوالتي</span>
+      <button onClick={update} disabled={busy} className="bg-cream text-leaf-deep font-bold px-3 py-1.5 rounded-lg text-xs shrink-0 disabled:opacity-60">{busy ? 'بيحدّث...' : 'حدّث دلوقتي'}</button>
+    </div>
+  );
+}
+
 // شريط صغير مرة واحدة على الموبايل: «ثبّت التطبيق»
 function InstallBanner(){
   const ins = useInstall();
@@ -1491,6 +1520,7 @@ function Sidebar({page,setPage,user,onLock,onLogout,mobileOpen,setMobileOpen}){
         ))}
       </nav>
       <div className="shrink-0 border-t border-cream/10 p-3">
+        <a href={supportLink(user && user.name)} target="_blank" rel="noopener" className="flex w-full items-center gap-3 px-5 py-3.5 text-cream/80 hover:text-cream hover:bg-white/5 rounded-xl"><Icon name="whatsapp" className="w-5 h-5"/> عندك مشكلة؟ كلمنا</a>
         {ins.can && <button onClick={()=>{ setMobileOpen && setMobileOpen(false); ins.install(); }} className="flex w-full items-center gap-3 px-5 py-3.5 text-cream hover:bg-white/5 rounded-xl font-bold"><Icon name="download" className="w-5 h-5"/> ثبّت التطبيق</button>}
         {onLock && <button onClick={onLock} className="flex w-full items-center gap-3 px-5 py-3.5 text-cream/80 hover:text-cream hover:bg-white/5 rounded-xl"><Icon name="lock" className="w-5 h-5"/> قفل التطبيق</button>}
         {onLogout && <button onClick={onLogout} className="flex w-full items-center gap-3 px-5 py-3.5 text-cream/80 hover:text-cream hover:bg-white/5 rounded-xl"><Icon name="logout" className="w-5 h-5"/> تسجيل الخروج</button>}
@@ -1550,6 +1580,7 @@ function Topbar({title, setMobileOpen, setPage}){
           <button onClick={()=>setPage('settings')} className="bg-cream text-ink font-bold px-3 py-1 rounded-lg text-xs whitespace-nowrap">امسحها</button>
         </div>
       )}
+      <UpdateBanner/>
       <InstallBanner/>
       {remind && (
         <div className="bg-gold text-white text-sm px-4 py-2 flex items-center justify-between gap-3 flex-wrap">
@@ -4640,7 +4671,7 @@ function SettingsPage({db, user, setUser}){
 
       {LOCAL_MODE && !isDemo() && <CloudBackupCard card={card}/>}
 
-      <div className={card}>
+      {(isDemo() || !hasAnyData()) && <div className={card}>
         <h3 className="font-bold text-leaf-deep mb-1">البيانات التجريبية</h3>
         {isDemo() ? (<>
           <p className="text-sm text-ink/75 mb-3">إنت دلوقتي شغال على بيانات تجريبية. لما تخلص تجربة، امسحها وابدأ بنوالتك.</p>
@@ -4649,7 +4680,7 @@ function SettingsPage({db, user, setUser}){
           <p className="text-sm text-ink/75 mb-3">حمّل موسم تجريبي (٦ أسابيع) عشان تشوف كل الشاشات شغالة. بياناتك الحالية هتنزل نسخة احتياطية منها الأول.</p>
           <button onClick={async()=>{ if(!(await askConfirm('تحميل البيانات التجريبية؟\nبياناتك الحالية هتتشال من الجهاز (هننزّل نسخة احتياطية منها الأول، وتقدر ترجعها من «استرجع من نسخة»).', {danger:true, confirmText:'حمّل التجريبي'}))) return; if(hasAnyData()) downloadBackup('قبل-التجريبي-'+todayStr()); loadDemoData(); setTimeout(()=>location.reload(), 600); }} className="border border-gold/60 text-gold-dark rounded-xl px-5 py-2.5 text-sm font-bold">حمّل بيانات تجريبية</button>
         </>)}
-      </div>
+      </div>}
 
       <div className={card}>
         <h3 className="font-bold text-leaf-deep mb-1">قفل الموسم وبدء موسم جديد</h3>
@@ -4710,14 +4741,14 @@ function SettingsPage({db, user, setUser}){
         </div>
       </div>
 
-      <div className={card}>
+      {!LOCAL_MODE && <div className={card}>
         <h3 className="font-bold text-leaf-deep mb-1">ربط بسيرفر (اختياري)</h3>
         <p className="text-sm text-ink/75 mb-3">لو عندك سيرفر لنوالتي حط رابطه هنا. سيبه فاضي عشان التطبيق يشتغل على الجهاز ده.</p>
         <div className="flex gap-2 flex-wrap">
           <input value={api} onChange={e=>setApi(e.target.value)} dir="ltr" placeholder="https://..." className="rounded-xl border border-leaf-line px-3 py-2.5 text-sm flex-1 min-w-[220px]"/>
           <button onClick={saveApi} className="border border-leaf-line text-leaf-deep rounded-xl px-4 py-2.5 text-sm font-bold">حفظ</button>
         </div>
-      </div>
+      </div>}
 
       <div className="bg-rust/5 rounded-3xl border border-rust/30 p-5 md:p-6">
         <h3 className="font-bold text-rust mb-1">مسح كل البيانات</h3>
@@ -4889,6 +4920,48 @@ async function flushOutbox(sb){
   if(sent) souqSynced();
 }
 
+/* ---------- أخطاء التطبيق: بتتسجل على الجهاز وتتبعت للمدير لما النت يبقى موجود ---------- */
+const APP_VERSION = '__APP_VERSION__';
+let CUR_PAGE = '';
+const ERR_KEY = 'souq_errq';
+const ERR_SEEN = new Set();
+const deviceLabel = () => { const ua = navigator.userAgent; const m = ua.match(/Android [\d.]+|iPhone OS [\d_]+|iPad|Windows NT [\d.]+|Mac OS X [\d_]+/); const b = ua.match(/(Chrome|CriOS|Firefox|FxiOS|Edg|Version)\/[\d.]+/); return [m && m[0].replace(/_/g,'.'), b && b[0], `${screen.width}x${screen.height}`, isStandalone() ? 'متثبّت' : 'متصفح'].filter(Boolean).join(' · '); };
+function captureError(message, detail){
+  message = String(message || '').slice(0, 500);
+  // أخطاء النت والمتصفح مش أخطاء في التطبيق
+  if(!message || /ResizeObserver|^Script error|Failed to fetch|NetworkError|Load failed|network|AbortError|مفيش نت/i.test(message)) return;
+  if(ERR_SEEN.has(message)) return; ERR_SEEN.add(message);
+  try{
+    const q = JSON.parse(localStorage.getItem(ERR_KEY) || '[]');
+    if(q.length >= 20) return;
+    q.push({ message, detail: String(detail || '').slice(0, 4000), page: String(CUR_PAGE || '').slice(0, 100), version: APP_VERSION, device: deviceLabel().slice(0, 300) });
+    localStorage.setItem(ERR_KEY, JSON.stringify(q));
+    window.dispatchEvent(new Event('souq-error'));
+  }catch(e){}
+}
+window.addEventListener('error', e => captureError(e.message, (e.error && e.error.stack) || `${e.filename||''}:${e.lineno||''}`));
+window.addEventListener('unhandledrejection', e => { const r = e.reason; captureError((r && r.message) || String(r), r && r.stack); });
+async function flushErrors(acc){
+  if(!acc || !navigator.onLine) return;
+  let q; try{ q = JSON.parse(localStorage.getItem(ERR_KEY) || '[]'); }catch(e){ q = []; }
+  if(!q.length) return;
+  // مش أكتر من ١٠ تقارير في اليوم من نفس الموبايل
+  const day = todayStr(); let lim; try{ lim = JSON.parse(localStorage.getItem('souq_err_day') || '{}'); }catch(e){ lim = {}; }
+  const used = lim.d === day ? lim.n : 0;
+  const batch = q.slice(0, Math.max(0, 10 - used));
+  if(batch.length){
+    const { error } = await acc.sb.from('app_errors').insert(batch.map(x=>({ ...x, user_id: acc.profile.id })));
+    if(error) return;
+    localStorage.setItem('souq_err_day', JSON.stringify({ d: day, n: used + batch.length }));
+  }
+  localStorage.setItem(ERR_KEY, '[]');
+}
+// زرار «عندك مشكلة؟»: واتساب للإدارة والرسالة فيها النسخة والموبايل
+function supportLink(name){
+  const t = `السلام عليكم، عندي مشكلة في نوالتي:\n\n\n—\nالاسم: ${name || ''}\nالنسخة: ${APP_VERSION}\nالموبايل: ${deviceLabel()}`;
+  return ADMIN_WHATSAPP + '?text=' + encodeURIComponent(t);
+}
+
 /* ---------- نسخة الدفتر على السيرفر: صف واحد مضغوط لكل تاجر ---------- */
 const BK_HASH = 'souq_bk_hash', BK_AT = 'souq_bk_at', BK_OK = 'souq_bk_ok', BK_BASE = 'souq_bk_base';
 // كل موبايل له رقم ثابت، عشان نعرف لو نفس الحساب بيرفع من موبايل تاني
@@ -4983,7 +5056,9 @@ function SyncAgent(){
       cloudBackup(acc).then(r=>{ if(r==='sent' || r==='same') dirty = false; }).catch(()=>{});
     };
     const onChange = ()=>{ dirty = true; clearTimeout(timer); timer = setTimeout(()=>backup(false), 2*60*1000); };
-    const onOnline = ()=>{ flushOutbox(acc.sb); backup(true); };
+    const onOnline = ()=>{ flushOutbox(acc.sb); backup(true); flushErrors(acc).catch(()=>{}); };
+    const onErr = ()=>{ setTimeout(()=>flushErrors(acc).catch(()=>{}), 2000); };
+    window.addEventListener('souq-error', onErr);
     const onOutbox = ()=>{ setTimeout(()=>flushOutbox(acc.sb), 300); };
     const onHide = ()=>{ if(document.visibilityState==='hidden' && Date.now()-lastUp > 60*1000) backup(true); };
     window.addEventListener('nawalty-changed', onChange);
@@ -4991,8 +5066,8 @@ function SyncAgent(){
     window.addEventListener('souq-outbox', onOutbox);
     document.addEventListener('visibilitychange', onHide);
     askPersist();
-    const first = setTimeout(async ()=>{ flushOutbox(acc.sb); await checkForeign(acc).catch(()=>{}); backup(true); }, 6000);
-    return ()=>{ clearTimeout(first); clearTimeout(timer); window.removeEventListener('nawalty-changed', onChange); window.removeEventListener('online', onOnline); window.removeEventListener('souq-outbox', onOutbox); document.removeEventListener('visibilitychange', onHide); };
+    const first = setTimeout(async ()=>{ flushOutbox(acc.sb); flushErrors(acc).catch(()=>{}); await checkForeign(acc).catch(()=>{}); backup(true); }, 6000);
+    return ()=>{ clearTimeout(first); window.removeEventListener('souq-error', onErr); clearTimeout(timer); window.removeEventListener('nawalty-changed', onChange); window.removeEventListener('online', onOnline); window.removeEventListener('souq-outbox', onOutbox); document.removeEventListener('visibilitychange', onHide); };
   }, [acc && acc.profile.id]);
   const [conflict,setC] = useState(null);
   useEffect(()=>{ const f = ()=>setC(BK_CONFLICT); window.addEventListener('souq-conflict', f); return ()=>window.removeEventListener('souq-conflict', f); }, []);
@@ -5760,6 +5835,7 @@ function App(){
     try{ const t = await loadPriceTables(); setDb(prev=>({...prev, ...t})); setPricesReady(true); }catch(e){ setPricesError(e.message); }
   }
   PDF_OWNER = (user && user.name) || '';
+  CUR_PAGE = (NAV.find(n=>n.key===page) || {}).label || page;
   useEffect(()=>{ if(user && user.name) loadPrices(); }, [user && user.name]);
   useEffect(()=>{ if(!pricesReady || !user) return; const t = setTimeout(()=>{ syncStats(acc, db, user).catch(()=>{}); }, 4000); return ()=>clearTimeout(t); }, [pricesReady]);
   // قفل تلقائي بعد ١٥ دقيقة من غير استخدام
@@ -5816,7 +5892,7 @@ function App(){
 class ErrorBoundary extends React.Component {
   constructor(props){ super(props); this.state = { hasError:false, error:null }; }
   static getDerivedStateFromError(error){ return { hasError:true, error }; }
-  componentDidCatch(error, info){ console.error(error, info); }
+  componentDidCatch(error, info){ console.error(error, info); captureError(error && error.message, ((error && error.stack) || '') + '\n' + ((info && info.componentStack) || '')); }
   render(){
     if(this.state.hasError){
       return (
@@ -5827,6 +5903,7 @@ class ErrorBoundary extends React.Component {
             <div className="flex gap-2 justify-center flex-wrap">
               <button onClick={()=>window.location.reload()} className="bg-leaf-deep text-cream px-4 py-2 rounded-lg font-bold">إعادة تحميل</button>
               <button onClick={()=>downloadBackup('طوارئ-'+todayStr())} className="border border-leaf-line px-4 py-2 rounded-lg font-bold text-leaf-deep">نزّل نسخة من البيانات</button>
+              <a href={supportLink('')} target="_blank" rel="noopener" className="bg-[#25D366] text-white px-4 py-2 rounded-lg font-bold">قول لنا على واتساب</a>
             </div>
           </div>
         </div>

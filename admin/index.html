@@ -65,6 +65,13 @@
   .pos{color:var(--mid)} .negc{color:var(--rust)}
   .sect{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:26px 2px 10px}
   .sect h2{font-size:19px}
+  .errs{display:flex;flex-direction:column;gap:8px}
+  .err{border:1px solid var(--line,#dfe7dc);border-radius:12px;padding:10px 12px;cursor:pointer}
+  .err .eh{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .err .eh b{font-size:14px;word-break:break-word}
+  .err .em{font-size:12px;margin-top:3px}
+  .err .ed{display:none;margin:8px 0 0;font-size:11px;white-space:pre-wrap;word-break:break-word;background:#f6f8f5;border-radius:8px;padding:8px;max-height:220px;overflow:auto;text-align:left}
+  .err.open .ed{display:block}
   .kpis4{grid-template-columns:repeat(4,1fr);margin-bottom:14px}
   .mini{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
   .mini div{background:var(--paper);border-radius:14px;padding:9px 10px}
@@ -264,8 +271,10 @@ async function start(){
 async function load(){
   $('#body').innerHTML = '<div class="loading">بيجيب البيانات...</div>';
   try{
-    const [d, st, bk] = await Promise.all([ call({ action:'list' }), sb.from('trader_stats').select('user_id,stats,updated_at'), sb.rpc('backup_times') ]);
+    const [d, st, bk, er] = await Promise.all([ call({ action:'list' }), sb.from('trader_stats').select('user_id,stats,updated_at'), sb.rpc('backup_times'),
+      sb.from('app_errors').select('id,user_id,message,detail,page,version,device,created_at').order('created_at', { ascending:false }).limit(50) ]);
     d.stats = st.error ? [] : (st.data || []);
+    d.errors = er.error ? [] : (er.data || []);
     d.backups = bk.error ? [] : (bk.data || []);
     S.data = d; renderBody();
   }
@@ -451,7 +460,8 @@ function renderBody(){
     <div class="tw"><table><thead><tr>
       ${th('name','التاجر')}${th('kind','الشغل')}${th('status','الحالة')}${th('last','آخر دخول')}${th('bk','آخر نسخة')}${th('created','اتعمل')}${th('posts','بوستات')}${th('sent','رسايل')}${th('comments','تعليقات')}${th('act30','نشاط ٣٠ يوم')}
     </tr></thead><tbody id="tb"></tbody></table></div>
-  </div>`;
+  </div>
+  ${errorsSection()}`;
   if(c.withSt.length) bars('ch-profit', c.pw, { h:190, every:2, fmt: short, aria:'ربح كل النوالات كل أسبوع', tip: x => `<b>أسبوع ${x.label}</b><br>${x.n < 0 ? 'خسارة' : 'ربح'}: ${Math.round(Math.abs(x.n)).toLocaleString('en-US')} ج<br>مبيعات ${Math.round(x.sales).toLocaleString('en-US')} · تكاليف ${Math.round(x.costs).toLocaleString('en-US')}<br>${x.cnt} نوالة سجلت` });
   document.querySelectorAll('#nwt tr[data-id]').forEach(r => r.onclick = () => openTrader(r.dataset.id));
   bars('ch-days', c.days, { h:180, every:5, aria:'نشاط السوق كل يوم', tip: x => `<b>${x.label}</b><br>${x.posts} بوست · ${x.comments} تعليق<br>${x.messages} رسالة · ${x.likes} إعجاب` });
@@ -462,8 +472,33 @@ function renderBody(){
   document.querySelectorAll('.top li').forEach(li => li.onclick = () => openTrader(li.dataset.id));
   $('#add').onclick = () => openTrader(null);
   $('#csv').onclick = exportCsv;
+  document.querySelectorAll('.err').forEach(el => el.onclick = () => el.classList.toggle('open'));
+  if($('#errclear')) $('#errclear').onclick = clearErrors;
   renderTable();
 }
+// أخطاء التطبيق اللي الموبايلات بعتتها
+function errorsSection(){
+  const list = S.data.errors || [];
+  const names = Object.fromEntries(S.data.traders.map(t => [t.id, t.name || t.phone]));
+  const week = list.filter(e => Date.now() - new Date(e.created_at) < 7 * DAY).length;
+  return `<div class="sect"><h2>أخطاء التطبيق</h2><span class="sub">${list.length ? `${fmt(week)} في آخر ٧ أيام` : ''}</span></div>
+  <div class="card">${list.length ? `
+    <div class="errs">${list.map(e => `<div class="err" tabindex="0">
+      <div class="eh"><b>${esc(e.message)}</b><span class="muted">${esc(names[e.user_id] || 'تاجر')} · ${esc(ago(e.created_at) || 'من شوية')}</span></div>
+      <div class="em muted">${[e.page && 'صفحة: ' + esc(e.page), e.version && 'نسخة: ' + esc(e.version), esc(e.device)].filter(Boolean).join(' · ')}</div>
+      <pre class="ed" dir="ltr">${esc(e.detail || '')}</pre>
+    </div>`).join('')}</div>
+    <div style="margin-top:12px;display:flex;justify-content:flex-end"><button class="btn btn-ghost" id="errclear">اتحلّت — امسحهم</button></div>`
+  : '<div class="empty">مفيش أخطاء اتسجلت. أي خطأ يحصل عند تاجر هيظهر هنا لوحده.</div>'}</div>`;
+}
+async function clearErrors(){
+  const ids = (S.data.errors || []).map(e => e.id);
+  if(!ids.length || !confirm(`تمسح ${ids.length} خطأ من القايمة؟`)) return;
+  const { error } = await sb.from('app_errors').delete().in('id', ids);
+  if(error) return toast('ماتمسحوش: ' + error.message, true);
+  S.data.errors = []; renderBody(); toast('اتمسحوا');
+}
+
 function nawalaSection(c){
   const nw = c.nw;
   if(!c.withSt.length) return `<div class="sect"><h2>شغل النوالات</h2></div><div class="card empty">لسه مفيش أرقام من النوالات. أول ما التجار يفتحوا البرنامج، الموبايل هيبعت ملخص أرقامهم وهتظهر هنا.</div>`;

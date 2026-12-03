@@ -1,5 +1,5 @@
 // بيخلّي التطبيق يفتح من غير نت، وبيوفّر النت والسيرفر
-const CACHE = 'nawalty-v3';
+const CACHE = 'nawalty-v4';
 const IMG = 'souq-img-v1';
 const IMG_MAX = 200;
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
@@ -33,6 +33,7 @@ self.addEventListener('fetch', e => {
   }
 
   if (url.origin !== location.origin) return;
+  if (url.pathname.endsWith('/version.json')) return; // ملف النسخة دايمًا من النت
   // ملفات التطبيق: النسخة الجديدة لو النت سريع، ولو بطيء (أكتر من ٣ ثواني) أو مقطوع نفتح المتخزنة فورًا
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);

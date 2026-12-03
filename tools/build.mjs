@@ -21,6 +21,8 @@ const appStart = src.indexOf(babelOpen);
 const appEnd = src.indexOf('</script>', appStart);
 const jsx = src.slice(appStart + babelOpen.length, appEnd);
 const { code: compiled } = babel.transformSync(jsx, { presets: ['@babel/preset-react'], filename: 'nawalty.jsx', babelrc: false, configFile: false });
+// رقم النسخة: تاريخ ووقت البنا (بتوقيت القاهرة) — بيتقارن بـ version.json عشان التطبيق يعرف إن فيه تحديث
+const APP_VERSION = new Date().toLocaleString('sv-SE', { timeZone: 'Africa/Cairo' }).slice(0, 16);
 const appJs = (await minify(compiled, { compress: true, mangle: true, format: { ascii_only: false } })).code;
 
 // 2) Tailwind: نفس الألوان والخطوط اللي في الصفحة، بس متجمّعة مرة واحدة
@@ -61,9 +63,11 @@ head = head
   .replace(/<script>\s*tailwind\.config[\s\S]*?<\/script>\s*/, '')
   .replace('</head>', `<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="icon.svg" type="image/svg+xml">\n<link rel="apple-touch-icon" href="apple-touch-icon.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="نوالتي">\n<meta name="apple-mobile-web-app-status-bar-style" content="default">\n<style>${fonts}${twCss}</style>\n</head>`);
 const sw = `<script>if('serviceWorker' in navigator && location.protocol.startsWith('http')){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>`;
-const html = `${head}<body class="bg-cream text-ink">\n<div id="root"></div>\n${libs.map(l => `<script>${l}</script>`).join('\n')}\n<script>${appJs.replace(/<\/script/gi, '<\\/script')}</script>\n${sw}\n</body>\n</html>\n`;
+const html0 = `${head}<body class="bg-cream text-ink">\n<div id="root"></div>\n${libs.map(l => `<script>${l}</script>`).join('\n')}\n<script>${appJs.replace(/<\/script/gi, '<\\/script')}</script>\n${sw}\n</body>\n</html>\n`;
 
 fs.mkdirSync(outDir, { recursive: true });
+const html = html0.split('__APP_VERSION__').join(APP_VERSION);
 fs.writeFileSync(path.join(outDir, 'index.html'), html);
+fs.writeFileSync(path.join(outDir, 'version.json'), JSON.stringify({ v: APP_VERSION }) + '\n');
 for (const f of ['manifest.webmanifest', 'sw.js', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png']) fs.copyFileSync(path.join(root, 'public', f), path.join(outDir, f));
 console.log(`dist/index.html  ${(html.length / 1024).toFixed(0)} KB`);
