@@ -30,6 +30,7 @@
   header .in{max-width:1280px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:14px}
   header .logo{display:flex;align-items:center;gap:10px}
   header .logo img{width:34px;height:34px}
+  header .logo img.wm{width:auto;height:38px}
   header .logo b{font-size:26px;line-height:1}
   header .logo span{font-size:13px;color:rgba(233,239,230,.7);border-right:1px solid rgba(233,239,230,.25);padding-right:10px}
   header .sp{flex:1}
@@ -189,6 +190,7 @@
   .lc{background:#fff;border-radius:26px;width:100%;max-width:380px;overflow:hidden;box-shadow:0 20px 50px rgba(25,67,43,.12)}
   .lc .top{background:var(--deep);color:var(--cream);text-align:center;padding:28px 20px 22px}
   .lc .top img{width:54px;height:54px;margin:0 auto}
+  .lc .top img.wm{width:auto;height:64px}
   .lc .top b{display:block;font-size:34px;margin-top:6px}
   .lc form{padding:22px;display:flex;flex-direction:column;gap:12px}
   .err{color:var(--rust);font-size:13px;font-weight:700}
@@ -299,7 +301,7 @@ async function load(){
 function renderLogin(err){
   $('#app').innerHTML = `
   <div class="lw"><div class="lc">
-    <div class="top"><img src="../icon.svg" alt=""><b class="brand">لوحة التحكم</b><div class="sub" style="color:rgba(233,239,230,.75)">خيرات — للمدير بس</div></div>
+    <div class="top"><img src="../logo-light.svg" alt="خيرات" class="wm"><b class="brand">لوحة التحكم</b><div class="sub" style="color:rgba(233,239,230,.75)">خيرات — للمدير بس</div></div>
     <form id="lf">
       <label class="f">رقم الموبايل<input id="lp" class="ltr num" inputmode="tel" autocomplete="username" placeholder="01xxxxxxxxx"></label>
       <label class="f">كلمة السر<input id="lw" type="password" autocomplete="current-password"></label>
@@ -326,7 +328,7 @@ function renderLogin(err){
 function renderShell(){
   $('#app').innerHTML = `
   <header><div class="in">
-    <div class="logo"><img src="../icon.svg" alt=""><b class="brand">خيرات</b><span>لوحة التحكم</span></div>
+    <div class="logo"><img src="../logo-light.svg" alt="خيرات" class="wm"><span>لوحة التحكم</span></div>
     <div class="sp"></div>
     <span class="who">${esc(S.me.name)}</span>
     <button class="hbtn" id="hr" title="تحديث">${icon.refresh}<span class="t">تحديث</span></button>

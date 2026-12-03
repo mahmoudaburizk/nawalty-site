@@ -1,8 +1,8 @@
 // بيخلّي التطبيق يفتح من غير نت، وبيوفّر النت والسيرفر
-const CACHE = 'nawalty-v7';
+const CACHE = 'nawalty-v8';
 const IMG = 'souq-img-v1';
 const IMG_MAX = 200;
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
+const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './logo.svg', './logo-light.svg', './logo-mark.svg'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', e => {

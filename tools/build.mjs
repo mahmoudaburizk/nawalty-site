@@ -69,5 +69,5 @@ fs.mkdirSync(outDir, { recursive: true });
 const html = html0.split('__APP_VERSION__').join(APP_VERSION);
 fs.writeFileSync(path.join(outDir, 'index.html'), html);
 fs.writeFileSync(path.join(outDir, 'version.json'), JSON.stringify({ v: APP_VERSION }) + '\n');
-for (const f of ['manifest.webmanifest', 'sw.js', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png']) fs.copyFileSync(path.join(root, 'public', f), path.join(outDir, f));
+for (const f of ['manifest.webmanifest', 'sw.js', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'logo.svg', 'logo-light.svg', 'logo-mark.svg']) fs.copyFileSync(path.join(root, 'public', f), path.join(outDir, f));
 console.log(`dist/index.html  ${(html.length / 1024).toFixed(0)} KB`);
