@@ -4670,7 +4670,6 @@ const POST_TYPES = {
   general: { label:'كلام عام',    cls:'bg-cream text-ink/70' },
 };
 const PROFILE_COLS = 'id,name,kind,phone,banned';
-const phoneEmail = ph => `t${ph}@nawalty.app`;
 function normPhone(v){
   let d = String(v||'').replace(/[٠-٩]/g, c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g,'');
   if(d.startsWith('20') && d.length===12) d = '0'+d.slice(2);
@@ -4686,9 +4685,6 @@ function timeAgo(iso){
 }
 function souqError(e){
   const m = (e && e.message) || '';
-  if(/Invalid login/i.test(m)) return 'الرقم أو كلمة السر غلط';
-  if(/already registered|already been registered|already exists/i.test(m)) return 'الرقم ده عامل حساب قبل كده — ادخل بيه';
-  if(/Password should|password.*characters/i.test(m)) return 'كلمة السر لازم ٦ حروف أو أرقام على الأقل';
   if(/row-level security|violates/i.test(m)) return 'حسابك موقوف من النشر — كلم الإدارة';
   if(/fetch|network/i.test(m)) return 'مفيش نت — جرب تاني';
   return m || 'حصل خطأ';
@@ -4705,7 +4701,7 @@ async function shrinkImage(file){
 }
 const storagePath = url => { const k = '/post-images/'; const i = (url||'').indexOf(k); return i<0 ? null : decodeURIComponent(url.slice(i+k.length)); };
 
-function MarketPage(){
+function MarketPage({ user }){
   const [sb,setSb] = useState(null);
   const [loadErr,setLoadErr] = useState('');
   const [session,setSession] = useState(undefined);
@@ -4714,6 +4710,7 @@ function MarketPage(){
   const [chatWith,setChatWith] = useState(null);
   const [tick,setTick] = useState({ posts:0, comments:0, msgs:0 });
   const [unread,setUnread] = useState(0);
+  const [editReq,setEditReq] = useState(0);
 
   const boot = ()=>{ setLoadErr(''); getSupabase().then(setSb).catch(e=>setLoadErr(e.message)); };
   useEffect(boot, []);
@@ -4723,6 +4720,14 @@ function MarketPage(){
     const { data } = sb.auth.onAuthStateChange((_e, s)=>setSession(s));
     return ()=>data.subscription.unsubscribe();
   }, [sb]);
+  // اللي داخل البرنامج داخل السوق على طول: حساب بيتعمل لوحده باسم النوالة ومتخزن على الجهاز
+  const [signErr,setSignErr] = useState('');
+  useEffect(()=>{
+    if(!sb || session!==null || signErr) return;
+    const phone = normPhone(user && user.owner_phone);
+    sb.auth.signInAnonymously({ options:{ data:{ name: ((user && user.name) || '').replace(/\s*\(تجريبي\)\s*$/,'').trim(), phone: /^01\d{9}$/.test(phone) ? phone : '', kind:'تاجر' } } })
+      .then(({ error })=>{ if(error) setSignErr(souqError(error)); });
+  }, [sb, session, signErr]);
   const uidMe = session && session.user && session.user.id;
   const loadMe = async ()=>{
     const { data } = await sb.from('profiles').select(PROFILE_COLS+',is_admin').eq('id', uidMe).maybeSingle();
@@ -4748,7 +4753,7 @@ function MarketPage(){
 
   if(loadErr) return <div className="p-6"><ErrorBox error={loadErr} onRetry={boot}/></div>;
   if(!sb || session===undefined) return <LoadingBox text="بيفتح السوق..."/>;
-  if(!session) return <MarketAuth sb={sb}/>;
+  if(!session) return signErr ? <div className="p-6"><ErrorBox error={signErr} onRetry={()=>setSignErr('')}/></div> : <LoadingBox text="بيفتح السوق..."/>;
   if(!me) return <LoadingBox text="بيفتح السوق..."/>;
 
   const openChat = p => { setChatWith(p); setTab('inbox'); window.scrollTo(0,0); };
@@ -4766,8 +4771,9 @@ function MarketPage(){
               </button>
             ))}
           </div>
-          <MarketMeMenu sb={sb} me={me} onSaved={loadMe}/>
+          <MarketMeMenu sb={sb} me={me} onSaved={loadMe} editReq={editReq}/>
         </div>
+        {!me.banned && (!me.name || !me.phone) && <div className="bg-gold/15 text-gold-dark rounded-2xl px-4 py-3 text-sm font-bold flex items-center justify-between gap-3"><span>{!me.name ? 'اكتب اسمك عشان التجار يعرفوك' : 'ضيف رقمك عشان التجار يقدروا يكلموك'}</span><button onClick={()=>setEditReq(n=>n+1)} className="bg-white text-gold-dark px-3 py-1.5 rounded-lg text-xs whitespace-nowrap">كمّل بياناتي</button></div>}
         {me.banned && <div className="bg-rust/10 text-rust rounded-2xl px-4 py-3 text-sm font-bold">حسابك موقوف من النشر والرسايل. لو في لبس <a href={ADMIN_WHATSAPP} target="_blank" rel="noopener" className="underline">كلم الإدارة</a>.</div>}
         {tab==='feed'
           ? <MarketFeed sb={sb} me={me} tick={tick.posts} commentsTick={tick.comments} onMessage={openChat}/>
@@ -4777,73 +4783,15 @@ function MarketPage(){
   );
 }
 
-function MarketAuth({ sb }){
-  const [mode,setMode] = useState('login');
-  const [f,setF] = useState({ name:'', phone:'', kind:'تاجر', password:'' });
-  const [busy,setBusy] = useState(false);
-  const [err,setErr] = useState('');
-  const set = (k,v)=>setF(p=>({ ...p, [k]:v }));
-  async function submit(e){
-    e.preventDefault(); setErr('');
-    const phone = normPhone(f.phone);
-    if(!/^01\d{9}$/.test(phone)) return setErr('اكتب رقم موبايل مصري صح (١١ رقم يبدأ بـ 01)');
-    if(f.password.length < 6) return setErr('كلمة السر لازم ٦ حروف أو أرقام على الأقل');
-    if(mode==='signup' && f.name.trim().length < 2) return setErr('اكتب اسمك');
-    setBusy(true);
-    try{
-      if(mode==='signup'){
-        const { data, error } = await sb.auth.signUp({ email: phoneEmail(phone), password: f.password, options:{ data:{ name: f.name.trim(), phone, kind: f.kind } } });
-        if(error) throw error;
-        if(!data.session){ const r = await sb.auth.signInWithPassword({ email: phoneEmail(phone), password: f.password }); if(r.error) throw r.error; }
-      } else {
-        const { error } = await sb.auth.signInWithPassword({ email: phoneEmail(phone), password: f.password });
-        if(error) throw error;
-      }
-    }catch(e2){ setErr(souqError(e2)); }
-    setBusy(false);
-  }
-  const inp = 'w-full border border-leaf-line/60 rounded-xl px-3.5 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-leaf-mid/40';
-  return (
-    <div className="p-4 md:p-8">
-      <div className="max-w-md mx-auto bg-white rounded-3xl border border-leaf-line/30 overflow-hidden rise">
-        <div className="bg-leaf-deep text-cream px-6 pt-7 pb-6 text-center">
-          <span className="w-14 h-14 rounded-full bg-cream/10 inline-flex items-center justify-center text-gold-light"><Icon name="market" className="w-7 h-7"/></span>
-          <h1 className="font-brand text-3xl mt-2">سوق الخرشوف</h1>
-          <p className="text-cream/75 text-sm mt-1.5 leading-relaxed">اعرض الخرشوف اللي عندك، اطلب اللي محتاجه،<br/>واتكلم مع التجار على طول.</p>
-        </div>
-        <form onSubmit={submit} className="p-6 space-y-3.5">
-          <div className="flex bg-cream/70 rounded-full p-1">
-            {[['login','عندي حساب'],['signup','حساب جديد']].map(([k,l])=>(
-              <button type="button" key={k} onClick={()=>{ setMode(k); setErr(''); }} className={`flex-1 py-2 rounded-full text-sm font-bold ${mode===k?'bg-white text-leaf-deep shadow-sm':'text-ink/55'}`}>{l}</button>
-            ))}
-          </div>
-          {mode==='signup' && <label className="block"><span className="text-sm font-bold text-ink/75">اسمك أو اسم المحل</span><input className={inp+' mt-1'} value={f.name} onChange={e=>set('name', e.target.value)} placeholder="مثلاً: الحاج محمود" autoComplete="name"/></label>}
-          <label className="block"><span className="text-sm font-bold text-ink/75">رقم الموبايل</span><input className={inp+' mt-1 num text-left'} dir="ltr" inputMode="tel" value={f.phone} onChange={e=>set('phone', e.target.value)} placeholder="01xxxxxxxxx" autoComplete="tel"/></label>
-          {mode==='signup' && (
-            <div><span className="text-sm font-bold text-ink/75">شغلك</span>
-              <div className="grid grid-cols-4 gap-2 mt-1">{MARKET_KINDS.map(k=>(
-                <button type="button" key={k} onClick={()=>set('kind', k)} className={`py-2 rounded-xl text-sm font-bold border ${f.kind===k?'bg-leaf-deep text-cream border-leaf-deep':'border-leaf-line/60 text-ink/70'}`}>{k}</button>
-              ))}</div>
-            </div>
-          )}
-          <label className="block"><span className="text-sm font-bold text-ink/75">كلمة السر</span><input type="password" className={inp+' mt-1'} value={f.password} onChange={e=>set('password', e.target.value)} placeholder="٦ حروف أو أرقام على الأقل" autoComplete={mode==='signup'?'new-password':'current-password'}/></label>
-          {err && <p className="text-rust text-sm font-bold">{err}</p>}
-          <button disabled={busy} className="w-full bg-leaf-deep text-cream font-bold py-3 rounded-xl disabled:opacity-60">{busy ? 'لحظة...' : mode==='signup' ? 'اعمل حسابي وادخل السوق' : 'ادخل السوق'}</button>
-          {mode==='signup'
-            ? <p className="text-xs text-ink/55 text-center leading-relaxed">اسمك ورقمك هيظهروا للتجار اللي في السوق عشان يقدروا يكلموك.</p>
-            : <p className="text-xs text-ink/55 text-center">نسيت كلمة السر؟ <a href={ADMIN_WHATSAPP} target="_blank" rel="noopener" className="text-leaf-mid font-bold underline">كلمنا على واتساب</a></p>}
-        </form>
-      </div>
-    </div>
-  );
-}
-
-function MarketMeMenu({ sb, me, onSaved }){
+function MarketMeMenu({ sb, me, onSaved, editReq }){
   const [open,setOpen] = useState(false);
   const [edit,setEdit] = useState(null);
+  useEffect(()=>{ if(editReq) setEdit({ name: me.name, kind: me.kind, phone: me.phone || '' }); }, [editReq]);
   async function save(){
     if(edit.name.trim().length < 2) return notify('اكتب اسمك', {tone:'error'});
-    const { error } = await sb.from('profiles').update({ name: edit.name.trim(), kind: edit.kind }).eq('id', me.id);
+    const phone = normPhone(edit.phone);
+    if(phone && !/^01\d{9}$/.test(phone)) return notify('اكتب رقم موبايل صح (١١ رقم يبدأ بـ 01)', {tone:'error'});
+    const { error } = await sb.from('profiles').update({ name: edit.name.trim(), kind: edit.kind, phone }).eq('id', me.id);
     if(error) return notify(souqError(error), {tone:'error'});
     setEdit(null); onSaved(); notify('اتحفظ');
   }
@@ -4858,13 +4806,13 @@ function MarketMeMenu({ sb, me, onSaved }){
             <div className="text-xs text-ink/55 num" dir="ltr" style={{textAlign:'right'}}>{me.phone}</div>
             {me.is_admin && <span className="inline-block mt-1 text-[11px] font-bold rounded-full px-2 py-0.5 bg-gold/15 text-gold-dark">مدير السوق</span>}
           </div>
-          <button onClick={()=>{ setOpen(false); setEdit({ name: me.name, kind: me.kind }); }} className="w-full text-right px-3 py-2 rounded-xl hover:bg-cream text-sm font-bold text-ink/80 flex items-center gap-2"><Icon name="edit" className="w-4 h-4"/>عدّل بياناتي</button>
-          <button onClick={()=>{ setOpen(false); sb.auth.signOut(); }} className="w-full text-right px-3 py-2 rounded-xl hover:bg-cream text-sm font-bold text-rust flex items-center gap-2"><Icon name="logout" className="w-4 h-4"/>اخرج من السوق</button>
+          <button onClick={()=>{ setOpen(false); setEdit({ name: me.name, kind: me.kind, phone: me.phone || '' }); }} className="w-full text-right px-3 py-2 rounded-xl hover:bg-cream text-sm font-bold text-ink/80 flex items-center gap-2"><Icon name="edit" className="w-4 h-4"/>عدّل بياناتي</button>
         </div>
       </>}
       {edit && (
         <Sheet title="بياناتي في السوق" onClose={()=>setEdit(null)} footer={<button data-enter onClick={save} className="w-full bg-leaf-deep text-cream font-bold py-3 rounded-xl">حفظ</button>}>
           <label className="block"><span className="text-sm font-bold text-ink/75">الاسم</span><input className="w-full border border-leaf-line/60 rounded-xl px-3.5 py-3 mt-1" value={edit.name} onChange={e=>setEdit({ ...edit, name:e.target.value })}/></label>
+          <label className="block"><span className="text-sm font-bold text-ink/75">رقم الموبايل</span><input className="w-full border border-leaf-line/60 rounded-xl px-3.5 py-3 mt-1 num text-left" dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" value={edit.phone} onChange={e=>setEdit({ ...edit, phone:e.target.value })}/><span className="block text-xs text-ink/50 mt-1">بيظهر للتجار عشان يقدروا يكلموك</span></label>
           <div><span className="text-sm font-bold text-ink/75">شغلك</span>
             <div className="grid grid-cols-4 gap-2 mt-1">{MARKET_KINDS.map(k=>(
               <button type="button" key={k} onClick={()=>setEdit({ ...edit, kind:k })} className={`py-2 rounded-xl text-sm font-bold border ${edit.kind===k?'bg-leaf-deep text-cream border-leaf-deep':'border-leaf-line/60 text-ink/70'}`}>{k}</button>
@@ -5273,7 +5221,7 @@ function App(){
   else if(page==='debts') content = <DebtsPage/>;
   else if(page==='equipment') content = <EquipmentPage/>;
   else if(page==='pricing') content = <PricingPage {...props}/>;
-  else if(page==='market') content = <MarketPage/>;
+  else if(page==='market') content = <MarketPage user={user}/>;
   else if(page==='principles') content = <PrinciplesPage/>;
   else if(page==='settings') content = <SettingsPage db={db} user={user} setUser={setUser}/>;
   const hasPin = !!localStorage.getItem('nawalty_pin');
