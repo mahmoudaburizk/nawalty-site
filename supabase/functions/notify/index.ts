@@ -10,7 +10,7 @@ const cors = {
 };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
-const APP_URL = 'https://mahmoudaburizk.github.io/nawalty-site/';
+const APP_URL = 'https://khayrat.vercel.app/';
 const TYPES: Record<string, string> = { offer: 'عندي خرشوف', request: 'مطلوب خرشوف', general: 'كلام عام' };
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 

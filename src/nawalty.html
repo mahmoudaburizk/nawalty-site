@@ -6357,7 +6357,24 @@ function TryMarket(){
   );
 }
 
-ReactDOM.createRoot(document.getElementById('root')).render(<ErrorBoundary>{TRY_MODE ? <TryRoot/> : <AccountGate><App/></AccountGate>}</ErrorBoundary>);
+// العنوان القديم: نقول للتاجر إن خيرات اتنقل
+const NEW_HOME = 'https://khayrat.vercel.app/';
+const OLD_HOST = /github\.io$/.test(location.hostname);
+function MovedBanner(){
+  const [hide,setHide] = React.useState(false);
+  if(!OLD_HOST || hide) return null;
+  const go = NEW_HOME + (TRY_MODE ? '?try' : '');
+  return (
+    <div dir="rtl" className="sticky top-0 z-50 bg-gold text-white px-4 py-2.5 text-sm flex items-center justify-between gap-3 flex-wrap shadow">
+      <span className="font-bold">خيرات اتنقل على عنوان جديد. افتحه وسجّل دخول بنفس رقمك، ودفترك هيرجع لوحده.</span>
+      <span className="flex items-center gap-2">
+        <a href={go} className="bg-white text-gold-dark font-bold px-3 py-1.5 rounded-lg whitespace-nowrap">افتح العنوان الجديد</a>
+        <button onClick={()=>setHide(true)} aria-label="اقفل" className="text-white/80 hover:text-white px-1 text-lg leading-none">×</button>
+      </span>
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<ErrorBoundary><MovedBanner/>{TRY_MODE ? <TryRoot/> : <AccountGate><App/></AccountGate>}</ErrorBoundary>);
 
 </script>
 </body>
