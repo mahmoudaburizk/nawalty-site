@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>لوحة التحكم | نوالتي</title>
+<title>لوحة التحكم | خيرات</title>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#19432B">
 <link rel="icon" href="../icon.svg">
@@ -210,7 +210,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script>
-// لوحة تحكم نوالتي: للمدير بس. الدخول نفسه بتاع البرنامج (نفس الجهاز = داخل على طول)
+// لوحة تحكم خيرات: للمدير بس. الدخول نفسه بتاع البرنامج (نفس الجهاز = داخل على طول)
 const SB_URL = 'https://sapukyyfcxkkamjyaydf.supabase.co';
 const SB_KEY = 'sb_publishable_Jcx_UmRWHQNjm9WHLVkGBQ_wZPzyl0l';
 const APP_URL = '../';
@@ -299,7 +299,7 @@ async function load(){
 function renderLogin(err){
   $('#app').innerHTML = `
   <div class="lw"><div class="lc">
-    <div class="top"><img src="../icon.svg" alt=""><b class="brand">لوحة التحكم</b><div class="sub" style="color:rgba(233,239,230,.75)">نوالتي — للمدير بس</div></div>
+    <div class="top"><img src="../icon.svg" alt=""><b class="brand">لوحة التحكم</b><div class="sub" style="color:rgba(233,239,230,.75)">خيرات — للمدير بس</div></div>
     <form id="lf">
       <label class="f">رقم الموبايل<input id="lp" class="ltr num" inputmode="tel" autocomplete="username" placeholder="01xxxxxxxxx"></label>
       <label class="f">كلمة السر<input id="lw" type="password" autocomplete="current-password"></label>
@@ -326,7 +326,7 @@ function renderLogin(err){
 function renderShell(){
   $('#app').innerHTML = `
   <header><div class="in">
-    <div class="logo"><img src="../icon.svg" alt=""><b class="brand">نوالتي</b><span>لوحة التحكم</span></div>
+    <div class="logo"><img src="../icon.svg" alt=""><b class="brand">خيرات</b><span>لوحة التحكم</span></div>
     <div class="sp"></div>
     <span class="who">${esc(S.me.name)}</span>
     <button class="hbtn" id="hr" title="تحديث">${icon.refresh}<span class="t">تحديث</span></button>
@@ -506,7 +506,7 @@ function annSection(){
     <div class="act"><span class="note" style="margin:0">هتوصل لـ ${fmt(members.length)} تاجر شغال، وكمان إشعار على موبايل اللي مفعّل الإشعارات</span><button class="btn btn-main" id="annsend">ابعت للكل</button></div>
   </div>
   ${list.length ? `<div class="anns">${list.map(a => { const who = acks.filter(k => k.ann_id === a.id); return `<div class="ann">
-    <div class="ah"><b>${esc(a.title || 'رسالة من نوالتي')}</b><span class="muted" style="font-size:12px">${esc(ago(a.created_at) || 'من شوية')}</span></div>
+    <div class="ah"><b>${esc(a.title || 'رسالة من خيرات')}</b><span class="muted" style="font-size:12px">${esc(ago(a.created_at) || 'من شوية')}</span></div>
     <p>${esc(a.body)}</p>
     <div class="af"><button class="ackn" style="background:none;border:0;padding:0;cursor:pointer;color:var(--mid);font-weight:700">دوس «موافق»: ${fmt(who.length)} من ${fmt(members.length)}</button><button class="del" data-id="${a.id}">امسحها</button></div>
     <div class="wl muted" hidden style="font-size:12px;margin-top:4px">${who.length ? who.map(k => esc(names[k.user_id] || 'تاجر')).join('، ') : 'لسه محدش'}</div>
@@ -619,7 +619,7 @@ function exportCsv(){
   const head = ['الاسم','الموبايل','الشغل','الحالة','آخر دخول','آخر نسخة','اتعمل','بوستات','رسايل','تعليقات','نشاط 30 يوم'];
   const lines = rows().map(t => [t.name, t.phone, t.kind, statusOf(t)[0], t.last_sign_in_at ? new Date(t.last_sign_in_at).toLocaleString('en-GB') : '', t.bkAt ? new Date(t.bkAt).toLocaleString('en-GB') : '', new Date(t.created_at).toLocaleDateString('en-GB'), t.posts, t.sent, t.comments, t.act30]);
   const csv = '﻿' + [head, ...lines].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' })); a.download = `تجار-نوالتي-${new Date().toISOString().slice(0,10)}.csv`; a.click(); URL.revokeObjectURL(a.href);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' })); a.download = `تجار-خيرات-${new Date().toISOString().slice(0,10)}.csv`; a.click(); URL.revokeObjectURL(a.href);
 }
 
 /* ---------- درج التاجر ---------- */
@@ -715,7 +715,7 @@ function showCreds(t, password, isNew){
   const ov = document.createElement('div'); ov.className = 'ov';
   const dr = document.createElement('aside'); dr.className = 'drawer';
   const link = new URL(APP_URL, location.href).href;
-  const msg = `أهلاً ${t.name}، ده حسابك على نوالتي:\nالرابط: ${link}\nرقم الموبايل: ${t.phone}${password ? `\nكلمة السر: ${password}` : ''}\nبتدخل مرة واحدة بس والموبايل هيفتكرك.`;
+  const msg = `أهلاً ${t.name}، ده حسابك على خيرات:\nالرابط: ${link}\nرقم الموبايل: ${t.phone}${password ? `\nكلمة السر: ${password}` : ''}\nبتدخل مرة واحدة بس والموبايل هيفتكرك.`;
   dr.innerHTML = `
     <div class="dh"><div><h2>${isNew ? 'الحساب اتعمل' : 'بيانات الدخول اتغيرت'}</h2><div class="sub">ابعتها للتاجر عشان يدخل</div></div><button class="x" aria-label="قفل">×</button></div>
     <div class="db">

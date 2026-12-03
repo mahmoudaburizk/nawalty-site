@@ -75,7 +75,7 @@ Deno.serve(async (req) => {
     if (b.kind === 'test') { // تجربة: إشعار لنفس الموبايلات بتاعتي
       const { data } = await admin.from('push_subs').select('*').eq('user_id', me.id);
       subs = data || [];
-      payload = { title: 'نوالتي', body: 'الإشعارات شغالة ✓', tag: 'test', url: APP_URL };
+      payload = { title: 'خيرات', body: 'الإشعارات شغالة ✓', tag: 'test', url: APP_URL };
       return json(await sendAll(subs, payload));
     }
 
@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
       if (!a || !recent(a.created_at)) return json({ error: 'مش مسموح' }, 403);
       const { data } = await admin.from('push_subs').select('*, profiles!inner(active)').neq('user_id', me.id).eq('profiles.active', true);
       subs = data || [];
-      payload = { title: a.title || 'رسالة من نوالتي', body: cut(a.body, 140), tag: `ann-${a.id}`, url: APP_URL };
+      payload = { title: a.title || 'رسالة من خيرات', body: cut(a.body, 140), tag: `ann-${a.id}`, url: APP_URL };
     } else if (b.kind === 'post') {
       const { data: p } = await admin.from('posts').select('id,author,type,body,created_at').eq('id', id).single();
       if (!p || p.author !== me.id || !recent(p.created_at)) return json({ error: 'مش مسموح' }, 403);

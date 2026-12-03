@@ -61,7 +61,7 @@ head = head
   .replace(/<link href="https:\/\/fonts\.googleapis[^>]*>\s*/g, '')
   .replace(/<script src="https:\/\/cdn\.tailwindcss\.com"><\/script>\s*/, '')
   .replace(/<script>\s*tailwind\.config[\s\S]*?<\/script>\s*/, '')
-  .replace('</head>', `<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="icon.svg" type="image/svg+xml">\n<link rel="apple-touch-icon" href="apple-touch-icon.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="نوالتي">\n<meta name="apple-mobile-web-app-status-bar-style" content="default">\n<style>${fonts}${twCss}</style>\n</head>`);
+  .replace('</head>', `<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="icon.svg" type="image/svg+xml">\n<link rel="apple-touch-icon" href="apple-touch-icon.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="خيرات">\n<meta name="apple-mobile-web-app-status-bar-style" content="default">\n<style>${fonts}${twCss}</style>\n</head>`);
 const sw = `<script>if('serviceWorker' in navigator && location.protocol.startsWith('http')){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>`;
 const html0 = `${head}<body class="bg-cream text-ink">\n<div id="root"></div>\n${libs.map(l => `<script>${l}</script>`).join('\n')}\n<script>${appJs.replace(/<\/script/gi, '<\\/script')}</script>\n${sw}\n</body>\n</html>\n`;
 

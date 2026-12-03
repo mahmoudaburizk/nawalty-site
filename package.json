@@ -2,7 +2,7 @@
   "name": "nawalty",
   "private": true,
   "version": "2.0.0",
-  "description": "نوالتي — دفتر حسابات تجارة وتصنيع الخرشوف",
+  "description": "خيرات — دفتر حسابات تجارة وتصنيع الخرشوف",
   "type": "module",
   "scripts": {
     "build": "node tools/build.mjs",
