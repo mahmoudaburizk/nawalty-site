@@ -1,5 +1,5 @@
 // بيخلّي التطبيق يفتح من غير نت، وبيوفّر النت والسيرفر
-const CACHE = 'nawalty-v5';
+const CACHE = 'nawalty-v6';
 const IMG = 'souq-img-v1';
 const IMG_MAX = 200;
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
@@ -50,6 +50,8 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data ? e.data.text() : '' }; }
+  // التطبيق لو مفتوح: نقوله إن فيه جديد (رسالة المدير تظهر على طول)
+  clients.matchAll({ type: 'window' }).then(ws => ws.forEach(w => w.postMessage({ type: 'push', tag: d.tag || '' })));
   e.waitUntil(self.registration.showNotification(d.title || 'نوالتي', {
     body: d.body || '', icon: 'icon-192.png', tag: d.tag || undefined, renotify: !!d.tag,
     dir: 'rtl', lang: 'ar', data: { url: d.url || './' },

@@ -66,6 +66,16 @@
   .sect{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:26px 2px 10px}
   .sect h2{font-size:19px}
   .errs{display:flex;flex-direction:column;gap:8px}
+  .annf{display:grid;gap:10px}
+  .annf input,.annf textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:10px 12px;outline:none;background:#fff;font:inherit;resize:vertical}
+  .annf input:focus,.annf textarea:focus{border-color:var(--mid);box-shadow:0 0 0 3px rgba(35,92,59,.12)}
+  .annf .act{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .anns{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+  .ann{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .ann .ah{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+  .ann p{margin:4px 0 0;font-size:14px;white-space:pre-line;word-break:break-word}
+  .ann .af{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-top:6px;font-size:12px}
+  .ann .del{background:none;border:0;color:#b42318;cursor:pointer;font-size:12px;padding:2px 4px}
   .err{border:1px solid var(--line,#dfe7dc);border-radius:12px;padding:10px 12px;cursor:pointer}
   .err .eh{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
   .err .eh b{font-size:14px;word-break:break-word}
@@ -273,6 +283,10 @@ async function load(){
   try{
     const [d, st, bk, er] = await Promise.all([ call({ action:'list' }), sb.from('trader_stats').select('user_id,stats,updated_at'), sb.rpc('backup_times'),
       sb.from('app_errors').select('id,user_id,message,detail,page,version,device,created_at').order('created_at', { ascending:false }).limit(50) ]);
+    const an = await sb.from('announcements').select('id,title,body,created_at').order('id', { ascending:false }).limit(10);
+    d.anns = an.error ? [] : (an.data || []);
+    const ak = d.anns.length ? await sb.from('announcement_acks').select('ann_id,user_id').in('ann_id', d.anns.map(a => a.id)) : { data: [] };
+    d.acks = ak.error ? [] : (ak.data || []);
     d.stats = st.error ? [] : (st.data || []);
     d.errors = er.error ? [] : (er.data || []);
     d.backups = bk.error ? [] : (bk.data || []);
@@ -461,6 +475,7 @@ function renderBody(){
       ${th('name','التاجر')}${th('kind','الشغل')}${th('status','الحالة')}${th('last','آخر دخول')}${th('bk','آخر نسخة')}${th('created','اتعمل')}${th('posts','بوستات')}${th('sent','رسايل')}${th('comments','تعليقات')}${th('act30','نشاط ٣٠ يوم')}
     </tr></thead><tbody id="tb"></tbody></table></div>
   </div>
+  ${annSection()}
   ${errorsSection()}`;
   if(c.withSt.length) bars('ch-profit', c.pw, { h:190, every:2, fmt: short, aria:'ربح كل النوالات كل أسبوع', tip: x => `<b>أسبوع ${x.label}</b><br>${x.n < 0 ? 'خسارة' : 'ربح'}: ${Math.round(Math.abs(x.n)).toLocaleString('en-US')} ج<br>مبيعات ${Math.round(x.sales).toLocaleString('en-US')} · تكاليف ${Math.round(x.costs).toLocaleString('en-US')}<br>${x.cnt} نوالة سجلت` });
   document.querySelectorAll('#nwt tr[data-id]').forEach(r => r.onclick = () => openTrader(r.dataset.id));
@@ -474,8 +489,46 @@ function renderBody(){
   $('#csv').onclick = exportCsv;
   document.querySelectorAll('.err').forEach(el => el.onclick = () => el.classList.toggle('open'));
   if($('#errclear')) $('#errclear').onclick = clearErrors;
+  $('#annsend').onclick = sendAnn;
+  document.querySelectorAll('.ann .del').forEach(b => b.onclick = () => delAnn(+b.dataset.id));
+  document.querySelectorAll('.ann .ackn').forEach(b => b.onclick = () => b.closest('.ann').querySelector('.wl').toggleAttribute('hidden'));
   renderTable();
 }
+// رسالة من المدير لكل التجار: بتظهر عندهم على الشاشة ومابتتقفلش غير بـ«موافق»، وبيوصلهم إشعار
+function annSection(){
+  const list = S.data.anns || [], acks = S.data.acks || [];
+  const members = S.data.traders.filter(t => !t.is_admin && t.active);
+  const names = Object.fromEntries(S.data.traders.map(t => [t.id, t.name || t.phone]));
+  return `<div class="sect"><h2>رسالة للتجار</h2><span class="sub">بتظهر على شاشة كل تاجر ومابتتقفلش غير لما يدوس «موافق»</span></div>
+  <div class="card"><div class="annf">
+    <input id="anntitle" maxlength="80" placeholder="العنوان (مش لازم)">
+    <textarea id="annbody" rows="3" maxlength="1000" placeholder="اكتب الرسالة هنا"></textarea>
+    <div class="act"><span class="note" style="margin:0">هتوصل لـ ${fmt(members.length)} تاجر شغال، وكمان إشعار على موبايل اللي مفعّل الإشعارات</span><button class="btn btn-main" id="annsend">ابعت للكل</button></div>
+  </div>
+  ${list.length ? `<div class="anns">${list.map(a => { const who = acks.filter(k => k.ann_id === a.id); return `<div class="ann">
+    <div class="ah"><b>${esc(a.title || 'رسالة من نوالتي')}</b><span class="muted" style="font-size:12px">${esc(ago(a.created_at) || 'من شوية')}</span></div>
+    <p>${esc(a.body)}</p>
+    <div class="af"><button class="ackn" style="background:none;border:0;padding:0;cursor:pointer;color:var(--mid);font-weight:700">دوس «موافق»: ${fmt(who.length)} من ${fmt(members.length)}</button><button class="del" data-id="${a.id}">امسحها</button></div>
+    <div class="wl muted" hidden style="font-size:12px;margin-top:4px">${who.length ? who.map(k => esc(names[k.user_id] || 'تاجر')).join('، ') : 'لسه محدش'}</div>
+  </div>`; }).join('')}</div>` : ''}</div>`;
+}
+async function sendAnn(){
+  const title = $('#anntitle').value.trim(), body = $('#annbody').value.trim();
+  if(!body) return toast('اكتب الرسالة الأول', true);
+  if(!confirm('تبعت الرسالة دي لكل التجار؟ هتظهر على شاشتهم ومش هتتقفل غير لما يدوسوا «موافق».')) return;
+  const b = $('#annsend'); b.disabled = true; b.textContent = 'بيبعت...';
+  const { data, error } = await sb.from('announcements').insert({ title, body }).select('id,title,body,created_at').single();
+  if(error){ b.disabled = false; b.textContent = 'ابعت للكل'; return toast('ماتبعتتش: ' + error.message, true); }
+  sb.functions.invoke('notify', { body:{ kind:'announce', id:data.id } }).catch(()=>{});
+  S.data.anns = [data, ...(S.data.anns || [])]; renderBody(); toast('اتبعتت لكل التجار');
+}
+async function delAnn(id){
+  if(!confirm('تمسح الرسالة دي؟ اللي لسه ماشافهاش مش هتظهرله.')) return;
+  const { error } = await sb.from('announcements').delete().eq('id', id);
+  if(error) return toast('ماتمسحتش: ' + error.message, true);
+  S.data.anns = S.data.anns.filter(a => a.id !== id); renderBody(); toast('اتمسحت');
+}
+
 // أخطاء التطبيق اللي الموبايلات بعتتها
 function errorsSection(){
   const list = S.data.errors || [];

@@ -62,11 +62,11 @@ Deno.serve(async (req) => {
     const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
     const { data: { user } } = await admin.auth.getUser(token);
     if (!user) return json({ error: 'سجل دخول الأول' }, 401);
-    const { data: me } = await admin.from('profiles').select('id,name,active,banned').eq('id', user.id).single();
+    const { data: me } = await admin.from('profiles').select('id,name,active,banned,is_admin').eq('id', user.id).single();
     if (!me?.active) return json({ error: 'مش مسموح' }, 403);
 
     const id = Number(b.id);
-    if (!['post', 'msg', 'comment', 'test'].includes(b.kind) || (b.kind !== 'test' && !Number.isFinite(id))) return json({ error: 'طلب غلط' }, 400);
+    if (!['post', 'msg', 'comment', 'test', 'announce'].includes(b.kind) || (b.kind !== 'test' && !Number.isFinite(id))) return json({ error: 'طلب غلط' }, 400);
     const recent = (iso: string) => Date.now() - new Date(iso).getTime() < 15 * 60 * 1000;
     const name = me.name || 'تاجر';
     let subs: Sub[] = [];
@@ -80,7 +80,14 @@ Deno.serve(async (req) => {
     }
 
     // نتأكد إن الحاجة دي بتاعة اللي بيطلب، وجديدة، ومحدش بعت عنها قبل كده
-    if (b.kind === 'post') {
+    if (b.kind === 'announce') { // رسالة من المدير لكل التجار
+      if (!me.is_admin) return json({ error: 'مش مسموح' }, 403);
+      const { data: a } = await admin.from('announcements').select('id,title,body,created_at').eq('id', id).single();
+      if (!a || !recent(a.created_at)) return json({ error: 'مش مسموح' }, 403);
+      const { data } = await admin.from('push_subs').select('*, profiles!inner(active)').neq('user_id', me.id).eq('profiles.active', true);
+      subs = data || [];
+      payload = { title: a.title || 'رسالة من نوالتي', body: cut(a.body, 140), tag: `ann-${a.id}`, url: APP_URL };
+    } else if (b.kind === 'post') {
       const { data: p } = await admin.from('posts').select('id,author,type,body,created_at').eq('id', id).single();
       if (!p || p.author !== me.id || !recent(p.created_at)) return json({ error: 'مش مسموح' }, 403);
       const { data } = await admin.from('push_subs').select('*, profiles!inner(active)').neq('user_id', me.id).eq('profiles.active', true);

@@ -5145,7 +5145,56 @@ function SyncAgent(){
   }, [acc && acc.profile.id]);
   const [conflict,setC] = useState(null);
   useEffect(()=>{ const f = ()=>setC(BK_CONFLICT); window.addEventListener('souq-conflict', f); return ()=>window.removeEventListener('souq-conflict', f); }, []);
-  return conflict ? <ConflictBox acc={acc} row={conflict}/> : <PushAutoAsk acc={acc}/>;
+  return <>{conflict ? <ConflictBox acc={acc} row={conflict}/> : <PushAutoAsk acc={acc}/>}<AnnounceGate acc={acc}/></>;
+}
+
+// رسايل المدير: بتظهر على الشاشة ومابتتقفلش غير بـ«موافق». بتتحفظ على الموبايل عشان تظهر حتى من غير نت
+const ANN_SEEN = 'souq_ann_seen', ANN_Q = 'souq_ann_q';
+function AnnounceGate({ acc }){
+  const [q,setQ] = useState(()=>{ try{ return JSON.parse(localStorage.getItem(ANN_Q)) || []; }catch(e){ return []; } });
+  useEffect(()=>{
+    if(!acc) return;
+    let last = 0;
+    const check = async (force)=>{
+      if(!navigator.onLine || (!force && Date.now()-last < 5*60*1000)) return;
+      last = Date.now();
+      const seen = +localStorage.getItem(ANN_SEEN) || 0;
+      const since = new Date(Date.now() - 14*864e5).toISOString();
+      const { data, error } = await acc.sb.from('announcements').select('id,title,body,created_at').gt('id', seen).gte('created_at', since).order('id').limit(5);
+      if(error || !data) return;
+      localStorage.setItem(ANN_Q, JSON.stringify(data)); setQ(data);
+    };
+    const onVis = ()=>{ if(document.visibilityState==='visible') check(false); };
+    const onMsg = e=>{ const d = e.data || {}; if(d.type==='push' && String(d.tag||'').startsWith('ann-')) check(true); };
+    const t = setTimeout(()=>check(true), 2000);
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('online', onVis);
+    navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', onMsg);
+    return ()=>{ clearTimeout(t); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('online', onVis); navigator.serviceWorker && navigator.serviceWorker.removeEventListener('message', onMsg); };
+  }, [acc && acc.profile.id]);
+  const a = q[0];
+  if(!acc || !a) return null;
+  function ok(){
+    localStorage.setItem(ANN_SEEN, String(Math.max(a.id, +localStorage.getItem(ANN_SEEN) || 0)));
+    const rest = q.slice(1); localStorage.setItem(ANN_Q, JSON.stringify(rest)); setQ(rest);
+    acc.sb.from('announcement_acks').insert({ ann_id: a.id }).then(()=>{}, ()=>{});
+  }
+  return (
+    <div className="fixed inset-0 z-[80] bg-ink/60 flex items-center justify-center p-4" role="alertdialog" aria-modal="true" aria-labelledby="ann-t">
+      <div className="bg-white rounded-3xl w-full max-w-sm p-6 shadow-card-hover">
+        <div className="flex items-center gap-3">
+          <span className="w-11 h-11 rounded-full bg-leaf-pale text-leaf-deep flex items-center justify-center shrink-0"><Icon name="bell" className="w-6 h-6"/></span>
+          <div className="min-w-0">
+            <h3 id="ann-t" className="font-bold text-lg text-leaf-deep leading-tight">{a.title || 'رسالة من نوالتي'}</h3>
+            <p className="text-xs text-ink/45 mt-0.5">{new Date(a.created_at).toLocaleDateString('ar-EG', { day:'numeric', month:'long' })}</p>
+          </div>
+        </div>
+        <p className="text-[15px] text-ink/80 mt-4 leading-relaxed whitespace-pre-line max-h-[50vh] overflow-y-auto">{a.body}</p>
+        <button onClick={ok} autoFocus className="w-full bg-leaf-deep text-cream font-bold py-3 rounded-xl mt-5">موافق</button>
+        {q.length>1 && <p className="text-xs text-ink/45 text-center mt-2">فيه {q.length-1} رسالة كمان</p>}
+      </div>
+    </div>
+  );
 }
 
 // الإشعارات إجبارية: رسالة على الشاشة مابتتقفلش غير بـ«موافق» (المتصفح لازم ياخد موافقة التاجر مرة واحدة)
@@ -5839,7 +5888,7 @@ function AccountGate({ children }){
   useEffect(()=>{ const f = ()=>{ if(sb && uid) loadProfile(); }; window.addEventListener('online', f); return ()=>window.removeEventListener('online', f); }, [sb, uid]);
   const signOut = async ()=>{
     if(sb && profile) await disablePush({ sb, profile });
-    localStorage.removeItem(PROFILE_CACHE); localStorage.removeItem(OUTBOX_KEY);
+    localStorage.removeItem(PROFILE_CACHE); localStorage.removeItem(OUTBOX_KEY); localStorage.removeItem('souq_ann_q');
     Object.keys(localStorage).filter(k=>k.startsWith('souq_c_')).forEach(k=>localStorage.removeItem(k));
     await sb.auth.signOut({ scope:'local' }); setSession(null); };
 
