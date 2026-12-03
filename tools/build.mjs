@@ -63,7 +63,7 @@ head = head
   .replace(/<script>\s*tailwind\.config[\s\S]*?<\/script>\s*/, '')
   .replace('</head>', `<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="icon.svg" type="image/svg+xml">\n<link rel="apple-touch-icon" href="apple-touch-icon.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="خيرات">\n<meta name="apple-mobile-web-app-status-bar-style" content="default">\n<style>${fonts}${twCss}</style>\n</head>`);
 const sw = `<script>if('serviceWorker' in navigator && location.protocol.startsWith('http')){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>`;
-const html0 = `${head}<body class="bg-cream text-ink">\n<div id="root"></div>\n${libs.map(l => `<script>${l}</script>`).join('\n')}\n<script>${appJs.replace(/<\/script/gi, '<\\/script')}</script>\n${sw}\n</body>\n</html>\n`;
+const html0 = `${head}<body class="bg-cream text-ink">\n<div id="root"><div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#E9EFE6"><img src="logo.svg" alt="خيرات" style="height:84px"></div></div>\n${libs.map(l => `<script>${l}</script>`).join('\n')}\n<script>${appJs.replace(/<\/script/gi, '<\\/script')}</script>\n${sw}\n</body>\n</html>\n`;
 
 fs.mkdirSync(outDir, { recursive: true });
 const html = html0.split('__APP_VERSION__').join(APP_VERSION);

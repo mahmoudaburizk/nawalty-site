@@ -95,7 +95,7 @@ tailwind.config = {
 </style>
 </head>
 <body class="bg-cream text-ink">
-<div id="root"></div>
+<div id="root"><div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#E9EFE6"><img src="logo.svg" alt="خيرات" style="height:84px"></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js"></script>
@@ -1563,6 +1563,7 @@ function Topbar({title, setMobileOpen, setPage}){
         </button>
         <h2 className="font-display text-2xl text-leaf-deep md:hidden truncate">{title}</h2>
         <div className="flex items-center gap-3">
+          <ArtichokeMark className="w-9 h-9 md:hidden"/>
           {!online && <span className="text-xs font-bold rounded-full px-2.5 py-1 bg-gold/15 text-gold-dark whitespace-nowrap" title="الدفتر شغال عادي، والسوق والنسخة هيتبعتوا لما النت يرجع">من غير نت</span>}
           <div className="hidden md:block text-sm text-ink/65">{new Date().toLocaleDateString('ar-EG-u-nu-latn',{weekday:'long', year:'numeric', month:'long', day:'numeric'})}</div>
         </div>
