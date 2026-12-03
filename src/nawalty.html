@@ -5148,22 +5148,22 @@ function SyncAgent(){
   return conflict ? <ConflictBox acc={acc} row={conflict}/> : <PushAutoAsk acc={acc}/>;
 }
 
-// الإشعارات شغالة تلقائي: المتصفح لازم ياخد موافقة التاجر مرة واحدة، فبنطلبها أول ما يفتح التطبيق
+// الإشعارات إجبارية: رسالة على الشاشة مابتتقفلش غير بـ«موافق» (المتصفح لازم ياخد موافقة التاجر مرة واحدة)
 function PushAutoAsk({ acc }){
   const [show,setShow] = useState(false);
   const [busy,setBusy] = useState(false);
   useEffect(()=>{
     if(!acc || !pushSupported() || pushNeedsInstall() || pushOffByUser() || Notification.permission!=='default') return;
-    const later = +localStorage.getItem('souq_push_later') || 0;
-    if(Date.now() - later < 3*864e5) return; // قال «بعدين»: نسأل تاني بعد ٣ أيام
-    const t = setTimeout(()=>setShow(true), 3000);
+    const t = setTimeout(()=>setShow(true), 1500);
     return ()=>clearTimeout(t);
   }, [acc && acc.profile.id]);
   if(!show) return null;
   async function ok(){
     setBusy(true);
-    try{ await enablePush(acc); }catch(e){ /* رفض أو مفيش نت: هنحاول تاني بعدين */ }
-    setShow(false);
+    try{ await enablePush(acc); }catch(e){ /* مفيش نت: الاشتراك هيكمل لوحده بعدين */ }
+    setBusy(false);
+    // لو قفل رسالة المتصفح من غير ما يختار، الرسالة بتفضل لحد ما يوافق. لو رفض، المتصفح مش هيسأل تاني فبنقفلها
+    if(Notification.permission!=='default') setShow(false);
   }
   return (
     <div className="fixed inset-0 z-[65] bg-ink/50 flex items-end md:items-center justify-center p-3" role="dialog" aria-modal="true">
@@ -5171,8 +5171,8 @@ function PushAutoAsk({ acc }){
         <span className="w-14 h-14 rounded-full bg-leaf-pale text-leaf-deep flex items-center justify-center mx-auto"><Icon name="bell" className="w-7 h-7"/></span>
         <h3 className="font-bold text-lg text-leaf-deep mt-3">الإشعارات</h3>
         <p className="text-sm text-ink/70 mt-2 leading-relaxed">هيوصلك إشعار لما حد ينشر في السوق، أو يبعتلك رسالة، أو يعلّق على بوستك. تقدر تقفلها في أي وقت من الإعدادات.</p>
-        <button onClick={ok} disabled={busy} className="w-full bg-leaf-deep text-cream font-bold py-3 rounded-xl mt-5 disabled:opacity-60">{busy ? 'لحظة...' : 'تمام'}</button>
-        <button onClick={()=>{ localStorage.setItem('souq_push_later', String(Date.now())); setShow(false); }} className="w-full text-ink/55 font-bold py-2.5 mt-1 text-sm">بعدين</button>
+        <button onClick={ok} disabled={busy} className="w-full bg-leaf-deep text-cream font-bold py-3 rounded-xl mt-5 disabled:opacity-60">{busy ? 'لحظة...' : 'موافق'}</button>
+        <p className="text-xs text-ink/45 mt-3">هيظهرلك سؤال من الموبايل، دوس «سماح» أو «Allow»</p>
       </div>
     </div>
   );
